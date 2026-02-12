@@ -1,0 +1,43 @@
+/* Registration page container */
+.registration-container {
+  max-width: 400px;
+  margin: 100px auto;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  text-align: center;
+}
+
+/* Label text */
+.registration-label {
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+
+/* Buttons */
+.registration-btn {
+  width: 100%;
+  padding: 14px;
+  font-size: 1rem;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  background-color: #007bff;
+  color: white;
+}
+
+/* Secondary button style */
+.registration-btn.secondary {
+  background-color: #555;
+}
+@media (max-width: 600px) {
+  .registration-container {
+    margin: 50px 1rem;
+    padding: 1.5rem;
+  }
+
+  .registration-label {
+    font-size: 1.3rem;
+  }
+}

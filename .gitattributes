@@ -1,0 +1,6 @@
+# Keep Git hooks as LF so Git-for-Windows can execute shebang scripts reliably
+
+.githooks/* text eol=lf
+scripts/*.sh text eol=lf
+
+# Default behavior for the rest of the repo is Git's normal autocrlf / settings

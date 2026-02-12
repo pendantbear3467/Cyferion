@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+        <title>Dashboards • Cyferion</title>
+        <meta name="description" content="Dashboards and monitoring for Cyferion hosting, servers, and services." />
+        <meta name="referrer" content="strict-origin-when-cross-origin" />
+        <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' http://localhost:5050 http://127.0.0.1:5050 https://api.cyferion.tech"
+        />
+
+        <link rel="icon" type="image/png" href="/favicon.png" />
+        <link rel="shortcut icon" href="/favicon.ico" />
+        <link rel="apple-touch-icon" href="/favicon.png" />
+
+        <link rel="stylesheet" href="/FrontEnd/css/site.css" />
+        <script src="/FrontEnd/JS/site.js" defer></script>
+        <script src="/FrontEnd/JS/pages.js" defer></script>
+    </head>
+    <body>
+        <canvas id="space-canvas" aria-hidden="true"></canvas>
+
+        <div class="container">
+            <header class="site-header">
+                <div class="header-inner">
+                    <a class="brand" href="/" aria-label="Cyferion Home">
+                        <span class="brand-mark" aria-hidden="true"></span>
+                        <span>
+                            <span class="brand-title">CYFERION</span>
+                            <span class="brand-sub">Secure platforms • Cloud • Community</span>
+                        </span>
+                    </a>
+
+                    <div class="header-actions" data-header-actions>
+                        <button class="nav-toggle" type="button" data-nav-toggle aria-controls="site-nav" aria-expanded="false">Menu</button>
+                        <nav class="nav" id="site-nav" data-nav>
+                            <a href="/">Home</a>
+                            <a href="/HTML/dashboards.html" aria-current="page">Dashboards</a>
+                            <a href="/HTML/chat-room.html">Chat Room</a>
+                            <a href="/HTML/contact.html">Contact</a>
+                            <a href="/HTML/registration/registration.html" data-auth-link>Sign in</a>
+                        </nav>
+                        <div class="user-menu" data-user-menu></div>
+                    </div>
+                </div>
+            </header>
+
+            <main>
+                <section class="hero" aria-label="Dashboards overview">
+                    <div class="hero-inner">
+                        <div>
+                            <h1>Dashboards</h1>
+                            <p>
+                                This page is a landing zone for monitoring, service status, and future admin panels.
+                                Right now it’s a static placeholder that works in localhost.
+                            </p>
+                            <div class="cta">
+                                <a class="button primary" href="/">Back to home</a>
+                                <a class="button" href="/HTML/contact.html">Request access</a>
+                            </div>
+                            <ul class="pills" aria-label="Planned dashboards">
+                                <li>Service health</li>
+                                <li>Hosting metrics</li>
+                                <li>Storage usage</li>
+                                <li>Chat moderation</li>
+                            </ul>
+                        </div>
+
+                        <aside class="hero-panel" aria-label="Status">
+                            <div class="kv">
+                                <div class="kv-row">
+                                    <strong>Local dev</strong>
+                                    <span data-env-badge>Checking…</span>
+                                </div>
+                                <div class="kv-row">
+                                    <strong>API</strong>
+                                    <span data-api-badge>Checking…</span>
+                                </div>
+                            </div>
+                        </aside>
+                    </div>
+                </section>
+
+                <section class="section" aria-label="Dashboard cards">
+                    <h2>Links</h2>
+                    <div class="grid">
+                        <div class="card">
+                            <h3>Monitoring (planned)</h3>
+                            <p>Grafana/Prometheus style views for hosts and services.</p>
+                            <p><a href="contact.html">Ask for a preview</a>.</p>
+                        </div>
+                        <div class="card">
+                            <h3>Hosting panel (planned)</h3>
+                            <p>Manage servers, deployments, and access keys.</p>
+                            <p><a href="registration/registration.html">Sign in</a> to get started.</p>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <footer class="site-footer">
+                <div class="footer-inner">
+                    <small>© <span data-year></span> Cyferion</small>
+                    <small><a class="footer-link" href="/HTML/contact.html">Contact</a></small>
+                </div>
+            </footer>
+        </div>
+    </body>
+</html>

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Blocks pushing commits that introduce env/secrets files.
+# Note: Can still be bypassed with --no-verify; CI will catch in GitHub.
+
+remote_name="$1"
+remote_url="$2"
+
+blocked=0
+
+declare -a offenders=()
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # New branch: remote_sha is all zeros
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    range="$local_sha"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+
+  # List changed paths in the pushed range
+  while IFS= read -r path; do
+    lower="${path,,}"
+    case "$lower" in
+      .env|.env.*|*.env|*.env.*|.envrc|.envrc.*|.npmrc|.pypirc|.netrc|*.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|*.kdb|*.tfstate|*.tfstate.*)
+        offenders+=("$path")
+        blocked=1
+        ;;
+    esac
+  done < <(git diff --name-only "$range" 2>/dev/null || true)
+
+done
+
+if (( blocked )); then
+  echo "ERROR: Push blocked — env/secrets-like files detected in range to push to $remote_name ($remote_url)."
+  printf ' - %s\n' "${offenders[@]}" | sort -u
+  echo ""
+  echo "Remove these from history before pushing (or rename to *.example/*.template)."
+  exit 1
+fi
+
+exit 0

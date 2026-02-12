@@ -1,0 +1,185 @@
+############################################
+# Secrets / env (DO NOT COMMIT)
+#
+# NOTE: .gitignore reduces accidents, but it can be bypassed
+# (e.g. `git add -f`). This repo also includes `.githooks/`
+# to actively BLOCK commits that contain env/secrets.
+############################################
+
+# Core env files
+.env
+.env.*
+*.env
+*.env.*
+
+# Allow templates/examples to be committed
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.*.sample
+!.env.template
+!.env.*.template
+!.env.dist
+!.env.*.dist
+
+# Cyferion policy: never commit env files, even examples
+.env.example
+.env.*.example
+
+# Direnv
+.envrc
+.envrc.*
+.direnv/
+
+# Generic secret file names / folders
+secrets/
+**/secrets/
+secret/
+**/secret/
+
+# Common secret-ish filenames (targeted to avoid ignoring normal source/docs)
+**/*secret*.env
+**/*secret*.json
+**/*secret*.yml
+**/*secret*.yaml
+**/*secret*.txt
+**/*secrets*.env
+**/*secrets*.json
+**/*secrets*.yml
+**/*secrets*.yaml
+**/*secrets*.txt
+**/*credential*.json
+**/*credentials*.json
+**/*apikey*.txt
+**/*api_key*.txt
+**/*token*.txt
+
+# Local-only config conventions
+*.local
+*.local.*
+*.private
+*.private.*
+config.local.*
+config.*.local.*
+settings.local.*
+settings.*.local.*
+
+# Package manager auth
+.npmrc
+!.npmrc.example
+.yarnrc
+.yarnrc.yml
+.pnpmfile.cjs
+.pypirc
+!.pypirc.example
+.netrc
+!.netrc.example
+
+# GitHub / Git credentials
+.git-credentials
+
+# Cloud provider credentials
+.aws/
+**/.aws/
+.azure/
+**/.azure/
+.gcp/
+**/.gcp/
+**/serviceAccount*.json
+**/*service-account*.json
+**/*firebase*adminsdk*.json
+**/*gcp*key*.json
+
+# SSH keys
+.ssh/
+**/.ssh/
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*id_rsa*
+*id_dsa*
+*id_ecdsa*
+*id_ed25519*
+
+# Certificates / key material
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdb
+*.der
+*.crt
+*.cer
+*.p7b
+*.p7c
+
+# VPN / profiles
+*.ovpn
+*.mobileprovision
+
+# Docker / Compose overrides often contain secrets
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml
+
+# Terraform state often contains secrets
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Kubernetes secrets manifests (best-effort)
+**/*secret*.yml
+**/*secret*.yaml
+
+# Local databases and dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*.log
+
+# Editors / IDEs
+.idea/
+.fleet/
+*.swp
+*.swo
+*~
+
+# --- Logs ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Dependencies / builds (common) ---
+node_modules/
+dist/
+build/
+out/
+.next/
+.nuxt/
+.cache/
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# --- .NET ---
+bin/
+obj/
+
+# --- Docker runtime data (local volumes) ---
+data/
