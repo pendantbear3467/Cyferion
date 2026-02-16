@@ -1,3 +1,40 @@
 {
-    "iis.configDir": ""
+    "iis.configDir": "",
+
+    // Editor ergonomics
+    "editor.formatOnSave": true,
+    "editor.formatOnSaveMode": "modifications",
+    "files.trimTrailingWhitespace": true,
+    "files.insertFinalNewline": true,
+
+    // ESLint (you chose ESLint-only; no Prettier settings here)
+    "eslint.useFlatConfig": false,
+    "eslint.validate": [
+        "javascript",
+        "javascriptreact"
+    ],
+    "editor.codeActionsOnSave": {
+        "source.fixAll.eslint": "explicit"
+    },
+
+    // Python (Black + Ruff + Pyright)
+    "[python]": {
+        "editor.defaultFormatter": "ms-python.black-formatter"
+    },
+    "ruff.enable": true,
+    "ruff.organizeImports": true,
+    "python.analysis.typeCheckingMode": "basic",
+    "python.analysis.autoImportCompletions": true,
+
+    // Reduce noise / indexing cost
+    "files.exclude": {
+        "**/.git": true,
+        "**/.DS_Store": true,
+        "**/node_modules": true,
+        "**/data": false
+    },
+    "search.exclude": {
+        "**/node_modules": true,
+        "**/data": false
+    }
 }

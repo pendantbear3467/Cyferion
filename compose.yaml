@@ -4,14 +4,15 @@ services:
   traefik:
     image: traefik:v3.1
     command:
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
+      - --log.level=INFO
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
       - --entrypoints.web.address=:80
       - --api.dashboard=false
     ports:
       - 80:80
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
     networks:
       - proxy
 
@@ -34,7 +35,9 @@ services:
   web:
     image: nginx:alpine
     volumes:
-      - ./services/web/html:/usr/share/nginx/html:ro
+      # Serve the static site from the Cyferion.tech tree.
+      # Keep the HTML at the web root, and mount the shared CSS where the pages expect it.
+      - ./Cyferion.tech/services/web/html:/usr/share/nginx/html:ro
     labels:
       - traefik.enable=true
       - traefik.http.routers.web.entrypoints=web
@@ -43,6 +46,44 @@ services:
     networks:
       - proxy
 
+  api:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install --omit=dev --no-bin-links && node server.js"
+    environment:
+      PORT: 5050
+      NODE_ENV: development
+      COOKIE_SECURE: "false"
+      FRONTEND_ORIGINS: "http://localhost,http://127.0.0.1,http://localhost:5500,http://127.0.0.1:5500"
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Set this in your root .env for stable sessions.
+      JWT_SECRET: ${JWT_SECRET}
+    volumes:
+      - ./Cyferion.tech/services/BACKEND-JS:/app
+      - api_node_modules:/app/node_modules
+    ports:
+      - 5050:5050
+    depends_on:
+      - postgres
+    networks:
+      - app
+    restart: unless-stopped
+
+  chat:
+    image: python:3.12-alpine
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir websockets && python server.py"
+    volumes:
+      - ./Cyferion.tech/Python-servers/chat-room-py:/app
+    ports:
+      - 6789:6789
+    networks:
+      - proxy
+    restart: unless-stopped
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -50,7 +91,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - ./data/postgres:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     networks:
       - app
     restart: unless-stopped
@@ -63,7 +104,7 @@ services:
       - --web.route-prefix=/prometheus
       - --web.external-url=/prometheus
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus-yaml start up/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./data/prometheus:/prometheus
     labels:
       - traefik.enable=true
@@ -101,3 +142,7 @@ networks:
     driver: bridge
   monitoring:
     driver: bridge
+
+volumes:
+  postgres_data:
+  api_node_modules:

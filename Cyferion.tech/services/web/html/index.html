@@ -21,7 +21,7 @@
         <link rel="shortcut icon" href="/favicon.ico" />
         <link rel="apple-touch-icon" href="/favicon.png" />
 
-        <link rel="site.css" href=".services/css/site.css" />
+        <link rel="stylesheet" href="/FrontEnd/css/site.css" />
     </head>
     <body>
         <canvas id="space-canvas" aria-hidden="true"></canvas>
@@ -49,10 +49,10 @@
                         </button>
                         <nav class="nav" id="site-nav" data-nav>
                             <a href="/" aria-current="page">Home</a>
-                            <a href="/HTML/dashboards.html">Dashboards</a>
-                            <a href="/HTML/chat-room.html">Chat Room</a>
-                            <a href="/HTML/contact.html">Contact</a>
-                            <a href="/HTML/registration/registration.html" data-auth-link>Sign in</a>
+                            <a href="/dashboards.html">Dashboards</a>
+                            <a href="/chat-room.html">Chat Room</a>
+                            <a href="/contact.html">Contact</a>
+                            <a href="/registration/registration.html" data-auth-link>Sign in</a>
                         </nav>
                         <div class="user-menu" data-user-menu></div>
                     </div>
@@ -69,9 +69,9 @@
                                 public portfolio of projects and demos.
                             </p>
                             <div class="cta">
-                                <a class="button primary" href="/HTML/dashboards.html">Explore dashboards</a>
-                                <a class="button" href="/HTML/registration/registration.html">Create an account</a>
-                                <a class="button" href="/HTML/contact.html">Request access / Contact</a>
+                                <a class="button primary" href="/dashboards.html">Explore dashboards</a>
+                                <a class="button" href="/registration/registration.html">Create an account</a>
+                                <a class="button" href="/contact.html">Request access / Contact</a>
                             </div>
                             <ul class="pills" aria-label="Highlights">
                                 <li>VPN &amp; privacy</li>
@@ -137,17 +137,17 @@
                 <div class="footer-inner">
                     <small>© <span data-year></span> Cyferion</small>
                     <small>
-                        <a class="footer-link" href="/HTML/information/PrivacyPolicy.html">Privacy Policy</a>
+                        <a class="footer-link" href="/information/PrivacyPolicy.html">Privacy Policy</a>
                         ·
-                        <a class="footer-link" href="/HTML/information/termsOfservice.html">Terms of Service</a>
+                        <a class="footer-link" href="/information/termsOfservice.html">Terms of Service</a>
                     </small>
-                    <small><a class="footer-link" href="/HTML/contact.html">Security &amp; contact</a></small>
+                    <small><a class="footer-link" href="/contact.html">Security &amp; contact</a></small>
                 </div>
             </footer>
         </div>
 
         <!-- Scripts at the very bottom so DOM is ready -->
-        <script src="/FrontEnd/JS/site.js"></script>
+        <script src="/FrontEnd/JS/site.js" defer></script>
         <script src="/FrontEnd/JS/pages.js" defer></script>
     </body>
 </html>

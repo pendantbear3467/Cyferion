@@ -1,0 +1,13 @@
+{
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "warning",
+  "include": [
+    "Cyferion.tech/Python-servers"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/data",
+    "**/postgres",
+    "**/prometheus"
+  ]
+}

@@ -1,0 +1,71 @@
+// Tasks for local development.
+// Run via: Terminal → Run Task…
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Start the full local stack (site + api + postgres + grafana + prometheus + chat)
+      "label": "compose: up (full)",
+      "type": "shell",
+      "command": "docker compose up -d",
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      // Stop everything (keeps volumes)
+      "label": "compose: down",
+      "type": "shell",
+      "command": "docker compose down",
+      "problemMatcher": []
+    },
+    {
+      // Follow logs for quick debugging
+      "label": "compose: logs (follow)",
+      "type": "shell",
+      "command": "docker compose logs -f --tail=200",
+      "problemMatcher": []
+    },
+    {
+      // Quick health check for the Node API (should return {"ok":true})
+      "label": "api: health",
+      "type": "shell",
+      "command": "curl -sS http://localhost:5050/health",
+      "problemMatcher": []
+    },
+    {
+      // Starts Cloudflare tunnel container (requires CLOUDFLARED_TOKEN in root .env)
+      "label": "tunnel: up (cloudflared)",
+      "type": "shell",
+      "command": "docker compose --profile tunnel up -d cloudflared",
+      "problemMatcher": []
+    },
+    {
+      // Stops Cloudflare tunnel container
+      "label": "tunnel: down (cloudflared)",
+      "type": "shell",
+      "command": "docker compose --profile tunnel stop cloudflared",
+      "problemMatcher": []
+    },
+    {
+      // Fast syntax validation for the API server
+      "label": "node: check (api server.js)",
+      "type": "shell",
+      "command": "node --check Cyferion.tech/services/BACKEND-JS/server.js",
+      "problemMatcher": []
+    },
+    {
+      // Lint JS in repo (requires npm i at repo root)
+      "label": "lint: eslint",
+      "type": "shell",
+      "command": "npm run -s lint",
+      "problemMatcher": []
+    },
+    {
+      // Type-check Python (requires pyright installed via VS Code extension)
+      "label": "python: pyright",
+      "type": "shell",
+      "command": "pyright",
+      "problemMatcher": []
+    }
+  ]
+}

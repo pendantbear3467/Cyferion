@@ -39,10 +39,10 @@
                         <button class="nav-toggle" type="button" data-nav-toggle aria-controls="site-nav" aria-expanded="false">Menu</button>
                         <nav class="nav" id="site-nav" data-nav>
                             <a href="/">Home</a>
-                            <a href="/HTML/dashboards.html" aria-current="page">Dashboards</a>
-                            <a href="/HTML/chat-room.html">Chat Room</a>
-                            <a href="/HTML/contact.html">Contact</a>
-                            <a href="/HTML/registration/registration.html" data-auth-link>Sign in</a>
+                            <a href="/dashboards.html" aria-current="page">Dashboards</a>
+                            <a href="/chat-room.html">Chat Room</a>
+                            <a href="/contact.html">Contact</a>
+                            <a href="/registration/registration.html" data-auth-link>Sign in</a>
                         </nav>
                         <div class="user-menu" data-user-menu></div>
                     </div>
@@ -60,7 +60,7 @@
                             </p>
                             <div class="cta">
                                 <a class="button primary" href="/">Back to home</a>
-                                <a class="button" href="/HTML/contact.html">Request access</a>
+                                <a class="button" href="/contact.html">Request access</a>
                             </div>
                             <ul class="pills" aria-label="Planned dashboards">
                                 <li>Service health</li>
@@ -89,14 +89,24 @@
                     <h2>Links</h2>
                     <div class="grid">
                         <div class="card">
+                            <h3>Grafana</h3>
+                            <p>Local dashboards (login required). Served from the compose stack at a subpath.</p>
+                            <p><a href="/grafana/" target="_blank" rel="noopener noreferrer">Open Grafana</a>.</p>
+                        </div>
+                        <div class="card">
+                            <h3>Prometheus</h3>
+                            <p>Metrics explorer for the local stack.</p>
+                            <p><a href="/prometheus/" target="_blank" rel="noopener noreferrer">Open Prometheus</a>.</p>
+                        </div>
+                        <div class="card">
                             <h3>Monitoring (planned)</h3>
                             <p>Grafana/Prometheus style views for hosts and services.</p>
-                            <p><a href="contact.html">Ask for a preview</a>.</p>
+                            <p><a href="/contact.html">Ask for a preview</a>.</p>
                         </div>
                         <div class="card">
                             <h3>Hosting panel (planned)</h3>
                             <p>Manage servers, deployments, and access keys.</p>
-                            <p><a href="registration/registration.html">Sign in</a> to get started.</p>
+                            <p><a href="/registration/registration.html">Sign in</a> to get started.</p>
                         </div>
                     </div>
                 </section>
@@ -105,7 +115,7 @@
             <footer class="site-footer">
                 <div class="footer-inner">
                     <small>© <span data-year></span> Cyferion</small>
-                    <small><a class="footer-link" href="/HTML/contact.html">Contact</a></small>
+                    <small><a class="footer-link" href="/contact.html">Contact</a></small>
                 </div>
             </footer>
         </div>

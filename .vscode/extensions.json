@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "ms-azuretools.vscode-docker",
+    "dbaeumer.vscode-eslint",
+    "ms-python.python",
+    "ms-python.black-formatter",
+    "astral-sh.ruff",
+    "ms-pyright.pyright",
+    "redhat.vscode-yaml"
+  ]
+}

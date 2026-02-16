@@ -1,0 +1,38 @@
+http:
+  routers:
+    grafana:
+      entryPoints:
+        - web
+      rule: PathPrefix(`/grafana`)
+      service: grafana
+      priority: 30
+
+    prometheus:
+      entryPoints:
+        - web
+      rule: PathPrefix(`/prometheus`)
+      service: prometheus
+      priority: 20
+
+    web:
+      entryPoints:
+        - web
+      rule: PathPrefix(`/`)
+      service: web
+      priority: 1
+
+  services:
+    web:
+      loadBalancer:
+        servers:
+          - url: http://web:80
+
+    grafana:
+      loadBalancer:
+        servers:
+          - url: http://grafana:3000
+
+    prometheus:
+      loadBalancer:
+        servers:
+          - url: http://prometheus:9090

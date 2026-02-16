@@ -1,0 +1,19 @@
+# /DATA/infrastructure/networking/traefik/traefik_dynamic.yml
+
+http:
+  middlewares:
+    secure-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "no-referrer"
+        permissionsPolicy: "geolocation=(), microphone=()"
+        stsSeconds: 63072000
+        stsIncludeSubdomains: true
+        stsPreload: true
+
+    dashboard-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$lvz15KyI$UXiIp9HNum/nN2fUJOUPm1"  # Password
