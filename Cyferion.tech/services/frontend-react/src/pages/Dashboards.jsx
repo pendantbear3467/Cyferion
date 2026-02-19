@@ -6,10 +6,19 @@ import { AppShell } from '../components/AppShell'
 export function Dashboards() {
   const [envBadge, setEnvBadge] = useState('Checking…')
   const [apiBadge, setApiBadge] = useState('Checking…')
+  const [dashboardSize, setDashboardSize] = useState(() => {
+    // Load saved preference from localStorage
+    return localStorage.getItem('dashboardSize') || 'normal'
+  })
 
   useEffect(() => {
     document.title = 'Dashboards • Cyferion'
   }, [])
+
+  useEffect(() => {
+    // Save dashboard size preference to localStorage
+    localStorage.setItem('dashboardSize', dashboardSize)
+  }, [dashboardSize])
 
   useEffect(() => {
     let cancelled = false
@@ -36,7 +45,32 @@ export function Dashboards() {
 
   return (
     <AppShell footerVariant="compact">
-      <section className="hero" aria-label="Dashboards overview">
+      {/* Dashboard Size Control */}
+      <div className="dashboard-controls">
+        <div className="size-selector">
+          <span className="size-label">Dashboard Size:</span>
+          <button 
+            className={`size-btn ${dashboardSize === 'compact' ? 'active' : ''}`}
+            onClick={() => setDashboardSize('compact')}
+          >
+            Compact
+          </button>
+          <button 
+            className={`size-btn ${dashboardSize === 'normal' ? 'active' : ''}`}
+            onClick={() => setDashboardSize('normal')}
+          >
+            Normal
+          </button>
+          <button 
+            className={`size-btn ${dashboardSize === 'large' ? 'active' : ''}`}
+            onClick={() => setDashboardSize('large')}
+          >
+            Large
+          </button>
+        </div>
+      </div>
+
+      <section className={`hero dashboard-${dashboardSize}`} aria-label="Dashboards overview">
         <div className="hero-inner">
           <div>
             <h1>Dashboards</h1>
@@ -71,7 +105,7 @@ export function Dashboards() {
         </div>
       </section>
 
-      <section className="section" aria-label="Dashboard cards">
+      <section className={`section dashboard-${dashboardSize}`} aria-label="Dashboard cards">
         <h2>Links</h2>
         <div className="grid">
           <div className="card">

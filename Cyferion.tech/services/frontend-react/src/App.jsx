@@ -7,12 +7,14 @@ import { ChatRoom } from './pages/ChatRoom.jsx'
 import { Registration } from './pages/Registration.jsx'
 import { PrivacyPolicy } from './pages/PrivacyPolicy.jsx'
 import { TermsOfService } from './pages/TermsOfService.jsx'
+import { ServerHosting } from './pages/ServerHosting.jsx'
 import { ProtectedRoute } from './components/ProtectedRoute.jsx'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
+      <Route path="/server-hosting.html" element={<ServerHosting />} />
       <Route
         path="/dashboards.html"
         element={(
@@ -27,6 +29,7 @@ export default function App() {
       <Route path="/information/PrivacyPolicy.html" element={<PrivacyPolicy />} />
       <Route path="/information/termsOfservice.html" element={<TermsOfService />} />
 
+      <Route path="/server-hosting" element={<Navigate to="/server-hosting.html" replace />} />
       <Route path="/dashboards" element={<Navigate to="/dashboards.html" replace />} />
       <Route path="/chat-room" element={<Navigate to="/chat-room.html" replace />} />
       <Route path="/contact" element={<Navigate to="/contact.html" replace />} />
