@@ -1,5 +1,12 @@
 http:
   routers:
+    api:
+      entryPoints:
+        - web
+      rule: Host(`api.cyferion.tech`)
+      service: api
+      priority: 100
+
     grafana:
       entryPoints:
         - web
@@ -22,6 +29,11 @@ http:
       priority: 1
 
   services:
+    api:
+      loadBalancer:
+        servers:
+          - url: http://api:5050
+
     web:
       loadBalancer:
         servers:

@@ -66,6 +66,7 @@ services:
     depends_on:
       - postgres
     networks:
+      - proxy
       - app
     restart: unless-stopped
 
