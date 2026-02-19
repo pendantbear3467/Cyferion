@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import './styles/site.css'
+import './styles/account-settings.css'
 import { Home } from './pages/Home.jsx'
 import { Dashboards } from './pages/Dashboards.jsx'
 import { Contact } from './pages/Contact.jsx'
@@ -8,6 +9,7 @@ import { Registration } from './pages/Registration.jsx'
 import { PrivacyPolicy } from './pages/PrivacyPolicy.jsx'
 import { TermsOfService } from './pages/TermsOfService.jsx'
 import { ServerHosting } from './pages/ServerHosting.jsx'
+import { AccountSettings } from './pages/AccountSettings.jsx'
 import { ProtectedRoute } from './components/ProtectedRoute.jsx'
 
 export default function App() {
@@ -20,6 +22,14 @@ export default function App() {
         element={(
           <ProtectedRoute>
             <Dashboards />
+          </ProtectedRoute>
+        )}
+      />
+      <Route
+        path="/account/settings"
+        element={(
+          <ProtectedRoute>
+            <AccountSettings />
           </ProtectedRoute>
         )}
       />

@@ -27,35 +27,43 @@ export function Registration() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showLoginPassword, setShowLoginPassword] = useState(false)
   const [showSignupPassword, setShowSignupPassword] = useState(false)
+  const [loginError, setLoginError] = useState('')
+  const [signupError, setSignupError] = useState('')
+  const [socialError, setSocialError] = useState('')
 
   useEffect(() => {
     document.title = 'Cyferion - Sign In'
   }, [])
 
   function onSocial() {
-    alert('Social sign-in is not wired yet in this local demo.')
+    setSocialError('Social sign-in is not available yet. Please use email and password.')
   }
 
   async function onLoginSubmit(e) {
     e.preventDefault()
+    setLoginError('')
     try {
       const csrfToken = await getCsrfToken()
       await login({ email: loginEmail, password: loginPassword, csrfToken })
       navigate(next ? decodeURIComponent(next) : '/dashboards.html')
     } catch (err) {
-      alert(humanAuthError(err.message))
+      setLoginError(humanAuthError(err.message))
     }
   }
 
   async function onSignupSubmit(e) {
     e.preventDefault()
-    if (signupPassword !== confirmPassword) return alert('Passwords do not match.')
+    setSignupError('')
+    if (signupPassword !== confirmPassword) {
+      setSignupError('Passwords do not match.')
+      return
+    }
     try {
       const csrfToken = await getCsrfToken()
       await signup({ name: signupName, email: signupEmail, password: signupPassword, csrfToken })
       navigate(next ? decodeURIComponent(next) : '/dashboards.html')
     } catch (err) {
-      alert(humanAuthError(err.message))
+      setSignupError(humanAuthError(err.message))
     }
   }
 
@@ -74,6 +82,7 @@ export function Registration() {
         </div>
 
         <div className="social-login">
+          {socialError && <p className="field-error" role="alert">{socialError}</p>}
           <button className="social-btn google-btn" type="button" onClick={onSocial}>
             <i className="fab fa-google"></i>
             <span>Continue with Google</span>
@@ -92,6 +101,7 @@ export function Registration() {
 
         {tab === 'login' ? (
           <form className="auth-form" id="loginForm" onSubmit={onLoginSubmit}>
+            {loginError && <p className="field-error" role="alert">{loginError}</p>}
             <div className="input-group">
               <i className="fas fa-envelope"></i>
               <input type="email" id="loginEmail" placeholder="Email address" required value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} />
@@ -116,12 +126,13 @@ export function Registration() {
                 <span className="checkmark"></span>
                 Remember me
               </label>
-              <a href="#" className="forgot-password" onClick={(e) => { e.preventDefault(); alert('Password reset is not wired yet in this local demo.') }}>Forgot password?</a>
+              <Link to="/account/forgot-password" className="forgot-password">Forgot password?</Link>
             </div>
             <button type="submit" className="auth-submit-btn">Sign In</button>
           </form>
         ) : (
           <form className="auth-form" id="signupForm" onSubmit={onSignupSubmit}>
+            {signupError && <p className="field-error" role="alert">{signupError}</p>}
             <div className="input-group">
               <i className="fas fa-user"></i>
               <input type="text" id="signupName" placeholder="Full name" required value={signupName} onChange={(e) => setSignupName(e.target.value)} />

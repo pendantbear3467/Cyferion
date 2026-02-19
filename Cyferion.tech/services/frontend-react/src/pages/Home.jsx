@@ -1,43 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { apiFetch, getApiBase } from '../lib/api'
+import { apiFetch } from '../lib/api'
 import { AppShell } from '../components/AppShell'
 
-// Ad placement method: renderTopAd()
-// This method would render the top banner advertisement
-function renderTopAd() {
-  // Integration point for ad network (e.g., Google AdSense, custom ad server)
-  return (
-    <div className="ad-banner top-ad" aria-label="Advertisement">
-      <div className="ad-placeholder">Advertisement Space - 728x90</div>
-    </div>
-  )
-}
-
-// Ad placement method: renderSidebarAd()
-// This method would render sidebar advertisements
-function renderSidebarAd() {
-  // Integration point for sidebar ad units
-  return (
-    <div className="ad-sidebar" aria-label="Advertisement">
-      <div className="ad-placeholder">Ad Space - 300x250</div>
-    </div>
-  )
-}
-
-// Ad placement method: renderInContentAd()
-// This method would render in-content native advertisements
-function renderInContentAd() {
-  // Integration point for native/in-content ads
-  return (
-    <div className="ad-inline" aria-label="Sponsored Content">
-      <div className="ad-placeholder">Sponsored Content</div>
-    </div>
-  )
-}
-
 export function Home() {
-  const [envBadge, setEnvBadge] = useState('Checking…')
   const [apiBadge, setApiBadge] = useState('Checking…')
 
   useEffect(() => {
@@ -48,11 +14,6 @@ export function Home() {
     let cancelled = false
 
     async function run() {
-      const apiBase = getApiBase()
-
-      if (import.meta.env.DEV) setEnvBadge('Local')
-      else setEnvBadge(apiBase ? 'Local' : 'Static')
-
       try {
         const res = await apiFetch('/health', { method: 'GET' })
         if (!cancelled) setApiBadge(res.ok ? 'Online' : 'Offline')
@@ -69,9 +30,6 @@ export function Home() {
 
   return (
     <AppShell>
-      {/* Top banner ad placement */}
-      {renderTopAd()}
-      
       <section className="hero" aria-label="Cyferion overview">
         <div className="hero-inner">
           <div>
@@ -97,10 +55,6 @@ export function Home() {
           <aside className="hero-panel" aria-label="Status">
             <div className="kv">
               <div className="kv-row">
-                <strong>Local dev</strong>
-                <span>{envBadge}</span>
-              </div>
-              <div className="kv-row">
                 <strong>API</strong>
                 <span>{apiBadge}</span>
               </div>
@@ -118,34 +72,31 @@ export function Home() {
         <div className="grid">
           <div className="card">
             <h3>VPN &amp; privacy tools</h3>
-            <p>Planned: simple onboarding, device profiles, and secure defaults.</p>
+            <p>Simple onboarding, device profiles, and secure defaults.</p>
             <p><Link to="/contact.html">Join the early access list</Link>.</p>
           </div>
           <div className="card">
             <h3>Monitoring dashboard</h3>
             <p>Live Prometheus metrics for infrastructure and services.</p>
-            <p><a href="http://192.168.1.100:9090" target="_blank" rel="noopener noreferrer">Open Prometheus</a>.</p>
+            <p><Link to="/dashboards.html">View dashboards</Link>.</p>
           </div>
           <div className="card">
             <h3>Server hosting</h3>
-            <p>Planned: app hosting, game servers, and monitoring dashboards.</p>
-            <p><Link to="/dashboards.html">See dashboards</Link> (local demo).</p>
+            <p>App hosting, game servers, and monitoring dashboards.</p>
+            <p><Link to="/server-hosting.html">See hosting plans</Link>.</p>
           </div>
           <div className="card">
             <h3>Cloud storage</h3>
-            <p>Planned: encrypted storage, sharing, and access controls.</p>
+            <p>Encrypted storage, sharing, and access controls.</p>
             <p><Link to="/contact.html">Request a storage demo</Link>.</p>
           </div>
           <div className="card">
             <h3>Live chat rooms</h3>
-            <p>Planned: Discord-like communities with realtime rooms and moderation tools.</p>
+            <p>Discord-like communities with realtime rooms and moderation tools.</p>
             <p><Link to="/registration/registration.html">Sign in</Link> to reserve your handle.</p>
           </div>
         </div>
       </section>
-
-      {/* In-content ad placement */}
-      {renderInContentAd()}
 
       {/* Stats Section */}
       <section className="section stats-section" aria-label="Platform Statistics">
@@ -206,11 +157,6 @@ export function Home() {
           </div>
         </div>
       </section>
-
-      {/* Sidebar ad placement */}
-      <div className="ad-section">
-        {renderSidebarAd()}
-      </div>
 
       {/* Testimonials Section */}
       <section className="section testimonials-section" aria-label="User Testimonials">

@@ -46,6 +46,40 @@ async function ensureSchema() {
       created_at timestamptz not null default now()
     );
   `);
+
+  await pool.query(`
+    create table if not exists user_settings (
+      user_id text primary key references users(id) on delete cascade,
+      analytics_enabled boolean not null default true,
+      cookies_accepted boolean not null default true,
+      cache_enabled boolean not null default true,
+      developer_mode boolean not null default false,
+      experimental_features boolean not null default false,
+      updated_at timestamptz not null default now()
+    );
+  `);
+
+  await pool.query(`
+    create table if not exists subscriptions (
+      id text primary key,
+      user_id text not null references users(id) on delete cascade,
+      plan text not null,
+      status text not null default 'active',
+      created_at timestamptz not null default now(),
+      cancelled_at timestamptz
+    );
+  `);
+
+  await pool.query(`
+    create table if not exists contact_messages (
+      id text primary key,
+      name text not null,
+      email text not null,
+      topic text,
+      message text not null,
+      created_at timestamptz not null default now()
+    );
+  `);
 }
 
 function issueSessionToken(payload) {
@@ -86,7 +120,6 @@ function getCookie(req, name) {
 }
 
 function csrfCookieOptions(_req) {
-  // CSRF token must be readable by JS (not httpOnly)
   return {
     httpOnly: false,
     sameSite: 'lax',
@@ -115,6 +148,26 @@ function requireCsrf(req, res) {
   return true;
 }
 
+function requireAuth(req, res) {
+  const token = getCookie(req, 'cyferion_session');
+  if (!token) {
+    res.status(401).json({ error: 'missing_session' });
+    return null;
+  }
+  try {
+    const claims = verifySessionToken(token);
+    const userId = String(claims.sub || '');
+    if (!userId) {
+      res.status(401).json({ error: 'invalid_token' });
+      return null;
+    }
+    return userId;
+  } catch {
+    res.status(401).json({ error: 'invalid_token' });
+    return null;
+  }
+}
+
 const app = express();
 app.disable('x-powered-by');
 
@@ -140,25 +193,31 @@ app.use(cors({
     return callback(null, isAllowedOrigin(origin));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
   maxAge: 600,
 }));
 
-app.get('/health', async (req, res) => {
+// ─── Health ───────────────────────────────────────────────────────────────────
+
+app.get('/health', async (_req, res) => {
   try {
     await pool.query('select 1 as ok');
     res.json({ ok: true });
-  } catch (err) {
+  } catch {
     res.status(500).json({ ok: false, error: 'db_unavailable' });
   }
 });
+
+// ─── CSRF ─────────────────────────────────────────────────────────────────────
 
 app.get('/auth/csrf', (req, res) => {
   const token = crypto.randomBytes(24).toString('hex');
   res.cookie('cyferion_csrf', token, csrfCookieOptions(req));
   res.json({ csrfToken: token });
 });
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -192,7 +251,7 @@ app.post('/auth/signup', authLimiter, async (req, res) => {
     const token = issueSessionToken({ sub: id, email });
     res.cookie('cyferion_session', token, sessionCookieOptions(req));
     res.json({ user: { id, email, name: name || null } });
-  } catch (err) {
+  } catch {
     res.status(500).json({ error: 'signup_failed' });
   }
 });
@@ -228,13 +287,12 @@ app.post('/auth/login', authLimiter, async (req, res) => {
     const token = issueSessionToken({ sub: user.id, email: user.email });
     res.cookie('cyferion_session', token, sessionCookieOptions(req));
     res.json({ user: { id: user.id, email: user.email, name: user.name } });
-  } catch (err) {
+  } catch {
     res.status(500).json({ error: 'login_failed' });
   }
 });
 
 app.post('/auth/logout', (req, res) => {
-  // Clear both cookies.
   res.clearCookie('cyferion_session', { path: '/' });
   res.clearCookie('cyferion_csrf', { path: '/' });
   res.json({ ok: true });
@@ -253,12 +311,11 @@ app.get('/auth/me', async (req, res) => {
     if (!result.rowCount) return res.status(401).json({ error: 'user_not_found' });
 
     res.json({ user: result.rows[0] });
-  } catch (err) {
+  } catch {
     res.status(401).json({ error: 'invalid_token' });
   }
 });
 
-// Optional: can be used by proxies (Traefik forwardAuth) to gate specific paths.
 app.get('/auth/forward', (req, res) => {
   const token = getCookie(req, 'cyferion_session');
   if (!token) return res.status(401).send('unauthorized');
@@ -271,14 +328,225 @@ app.get('/auth/forward', (req, res) => {
   }
 });
 
+// ─── Account: Profile ─────────────────────────────────────────────────────────
+
+app.get('/account/profile', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+
+  try {
+    const result = await pool.query(
+      'select id, email, name, created_at from users where id = $1',
+      [userId]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'user_not_found' });
+    res.json({ profile: result.rows[0] });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.patch('/account/profile', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  if (!requireCsrf(req, res)) return;
+
+  const name = req.body && typeof req.body.name === 'string' ? req.body.name.trim() : null;
+  if (name !== null && name.length > 120) return res.status(400).json({ error: 'name_too_long' });
+
+  try {
+    const result = await pool.query(
+      'update users set name = coalesce($1, name) where id = $2 returning id, email, name, created_at',
+      [name, userId]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'user_not_found' });
+    res.json({ profile: result.rows[0] });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// ─── Account: Password ────────────────────────────────────────────────────────
+
+app.patch('/account/password', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  if (!requireCsrf(req, res)) return;
+
+  const currentPassword = req.body && typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = req.body && typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
+
+  if (!currentPassword || !newPassword) return res.status(400).json({ error: 'missing_fields' });
+  if (newPassword.length < 12) return res.status(400).json({ error: 'weak_password' });
+
+  try {
+    const result = await pool.query('select password_hash from users where id = $1', [userId]);
+    if (!result.rowCount) return res.status(404).json({ error: 'user_not_found' });
+
+    const ok = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
+    if (!ok) return res.status(403).json({ error: 'wrong_password' });
+
+    const newHash = await bcrypt.hash(newPassword, 12);
+    await pool.query('update users set password_hash = $1 where id = $2', [newHash, userId]);
+
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// ─── Account: Settings (privacy / developer) ──────────────────────────────────
+
+app.get('/account/settings', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+
+  try {
+    const result = await pool.query(
+      'select analytics_enabled, cookies_accepted, cache_enabled, developer_mode, experimental_features from user_settings where user_id = $1',
+      [userId]
+    );
+
+    if (!result.rowCount) {
+      // Return defaults if no row exists yet.
+      return res.json({
+        settings: {
+          analytics_enabled: true,
+          cookies_accepted: true,
+          cache_enabled: true,
+          developer_mode: false,
+          experimental_features: false,
+        },
+      });
+    }
+
+    res.json({ settings: result.rows[0] });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.patch('/account/settings', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  if (!requireCsrf(req, res)) return;
+
+  const allowed = ['analytics_enabled', 'cookies_accepted', 'cache_enabled', 'developer_mode', 'experimental_features'];
+  const updates = {};
+  for (const key of allowed) {
+    if (req.body && typeof req.body[key] === 'boolean') updates[key] = req.body[key];
+  }
+
+  if (!Object.keys(updates).length) return res.status(400).json({ error: 'no_valid_fields' });
+
+  const setClauses = Object.keys(updates).map((k, i) => `${k} = $${i + 2}`).join(', ');
+  const values = [userId, ...Object.values(updates)];
+
+  try {
+    await pool.query(
+      `insert into user_settings (user_id, ${Object.keys(updates).join(', ')})
+       values ($1, ${Object.keys(updates).map((_, i) => `$${i + 2}`).join(', ')})
+       on conflict (user_id) do update set ${setClauses}, updated_at = now()`,
+      values
+    );
+
+    const result = await pool.query(
+      'select analytics_enabled, cookies_accepted, cache_enabled, developer_mode, experimental_features from user_settings where user_id = $1',
+      [userId]
+    );
+
+    res.json({ settings: result.rows[0] });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// ─── Account: Subscription ────────────────────────────────────────────────────
+
+app.get('/account/subscription', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+
+  try {
+    const result = await pool.query(
+      'select id, plan, status, created_at, cancelled_at from subscriptions where user_id = $1 order by created_at desc limit 1',
+      [userId]
+    );
+
+    if (!result.rowCount) {
+      return res.json({ subscription: null });
+    }
+
+    res.json({ subscription: result.rows[0] });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.delete('/account/subscription', async (req, res) => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  if (!requireCsrf(req, res)) return;
+
+  try {
+    const result = await pool.query(
+      "update subscriptions set status = 'cancelled', cancelled_at = now() where user_id = $1 and status = 'active' returning id",
+      [userId]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: 'no_active_subscription' });
+    }
+
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// ─── Contact ──────────────────────────────────────────────────────────────────
+
+const contactLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+});
+
+app.post('/contact', contactLimiter, async (req, res) => {
+  if (!requireCsrf(req, res)) return;
+
+  const name = req.body && typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = req.body && typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const topic = req.body && typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
+  const message = req.body && typeof req.body.message === 'string' ? req.body.message.trim() : '';
+
+  if (!name || name.length > 80) return res.status(400).json({ error: 'invalid_name' });
+  if (!email || !email.includes('@') || email.length > 120) return res.status(400).json({ error: 'invalid_email' });
+  if (!message || message.length < 10 || message.length > 2000) return res.status(400).json({ error: 'invalid_message' });
+
+  try {
+    const id = crypto.randomUUID();
+    await pool.query(
+      'insert into contact_messages (id, name, email, topic, message) values ($1, $2, $3, $4, $5)',
+      [id, name, email, topic || null, message]
+    );
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'send_failed' });
+  }
+});
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
 async function main() {
   await ensureSchema();
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`API listening on http://0.0.0.0:${PORT}`);
+    process.stdout.write(`API listening on http://0.0.0.0:${PORT}\n`);
   });
 }
 
 main().catch((err) => {
-  console.error('Failed to start API', err);
+  process.stderr.write(`Failed to start API: ${err}\n`);
   process.exit(1);
 });
