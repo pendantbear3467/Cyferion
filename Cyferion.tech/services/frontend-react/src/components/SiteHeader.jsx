@@ -48,9 +48,10 @@ export function SiteHeader() {
           </button>
 
           <nav className="nav" id="site-nav" data-nav data-open={navOpen ? 'true' : 'false'}>
-            <NavLink to="/" end>
+            <NavLink to="/" end onClick={closeNav}>
               Home
             </NavLink>
+            <NavLink to="/server-hosting.html" onClick={closeNav}>Server Hosting</NavLink>
             <NavLink to="/dashboards.html" onClick={closeNav}>Dashboards</NavLink>
             <NavLink to="/chat-room.html" onClick={closeNav}>Chat Room</NavLink>
             <NavLink to="/contact.html" onClick={closeNav}>Contact</NavLink>
