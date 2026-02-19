@@ -1,38 +1,62 @@
-# Cyferion (rebuild)
+# Cyferion
 
-This repository is scaffolded to run as a Docker Compose stack with:
+## Documentation
 
-- Traefik (reverse proxy)
-- Cloudflare Tunnel (public ingress)
-- Postgres
-- Prometheus + Grafana
-- A placeholder `web` service (nginx)
+This README provides setup and deployment instructions for the Cyferion project, a Docker Compose-based stack that integrates multiple services including a reverse proxy, tunneling solution, database, monitoring stack, and a web application.
 
-## Quick start
+**Key Sections:**
 
-1) Create your local env file:
+- **Quick Start**: Environment configuration and stack initialization
+- **React + Vite Frontend**: Development setup and migration notes for the frontend application
+- **Legacy Site Cleanup**: Instructions for transitioning from static site to React frontend
+- **Cloudflare Tunnel**: Optional containerized tunnel setup using Docker Compose profiles
+- **Secrets Management**: Best practices for handling environment variables and sensitive data
 
-- Copy `.env.example` to `.env`
-- Fill in at least `POSTGRES_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`
-- (Optional) Set `CLOUDFLARED_TOKEN` if you want to run the Cloudflare Tunnel container
+**Main Technologies**: Docker Compose, Traefik, Cloudflare Tunnel, PostgreSQL, Prometheus, Grafana, React, Vite, Nginx
 
-2) Start:
+## Features
 
-```bash
-docker compose up -d
-```
+### Authentication & Security
+- **Google Authentication**: Seamless OAuth 2.0 integration for secure user login
+- **Microsoft Authentication**: Enterprise-grade identity management via Azure AD
+- **Discord 2FA**: Two-factor authentication using Discord for enhanced account protection
+- **Security Best Practices**: Industry-standard encryption and secure session management
 
-## Cloudflare Tunnel
+### Core Services
 
-The tunnel container is behind a Compose profile so it won't start unless you ask for it.
+#### Chat Room
+Real-time messaging platform with:
+- Persistent message storage in PostgreSQL
+- WebSocket-based instant communication
+- User presence tracking and status indicators
+- Channel-based conversation organization
 
-```bash
-docker compose --profile tunnel up -d
-```
+#### Cloud Infrastructure
+- **Azure Storage**: Scalable blob storage for user-generated content
+- **Docker Containerization**: Microservices architecture for isolated, deployable components
+- **Cloudflare Network**: DDoS protection, global CDN, and DNS management
 
-## Notes on secrets
+### Monitoring & Operations
+- **Prometheus**: Metrics collection and time-series data storage
+- **Grafana**: Real-time dashboards and performance visualization
+- **Traefik**: Dynamic reverse proxy with automatic SSL/TLS certificates
 
-- `.env` and `.env.*` are gitignored by default.
-- Only `.env.example` should be committed.
+### Frontend Stack
+- **React + Vite**: Modern, fast development experience with optimized production builds
+- **Hot Module Replacement**: Instant feedback during development
 
-If secrets were exposed previously, rotate them in the upstream systems (DB, Cloudflare, API keys) and update your local `.env`.
+## Architecture Overview
+
+Cyferion utilizes a containerized microservices approach via Docker Compose, enabling:
+- Independent service scaling and updates
+- Network isolation between components
+- Automated health monitoring and recovery
+- Cloudflare Tunnel for secure external access without port exposure
+
+## Getting Started
+
+See [Quick Start Guide](#quick-start) below for setup instructions.
+
+## Security Notices
+
+⚠️ **Configuration**: Never commit sensitive credentials. Use environment configuration files excluded from version control. Always rotate secrets regularly and follow principle of least privilege for service accounts.
