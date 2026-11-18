@@ -2,29 +2,99 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint-and-smoke:
-    runs-on: ubuntu-latest
-
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    services:
+      postgres:
+        image: postgres:16.16-alpine3.24@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663
+        env:
+          POSTGRES_DB: cyferion_test
+          POSTGRES_USER: cyferion
+          # Disposable runner-only database; no production credentials.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cyferion -d cyferion_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://cyferion@127.0.0.1:5432/cyferion_test
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: 22
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            Cyferion.tech/services/BACKEND-JS/package-lock.json
+            Cyferion.tech/services/frontend-react/package-lock.json
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies without lifecycle scripts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix Cyferion.tech/services/BACKEND-JS --ignore-scripts --no-audit --no-fund
+          npm ci --prefix Cyferion.tech/services/frontend-react --ignore-scripts --no-audit --no-fund
+          python -m pip install --only-binary=:all: -r Cyferion.tech/Python-servers/chat-room-py/requirements.txt
+      - name: Lint, regression tests, syntax, and frontend build
+        run: bash scripts/check.sh
 
-      - name: Install JS tooling
-        run: npm install
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate isolated Compose topology
+        env:
+          POSTGRES_DB: cyferion_ci
+          POSTGRES_USER: cyferion_ci
+          POSTGRES_PASSWORD: runner-only-placeholder
+          JWT_SECRET: runner-only-placeholder-at-least-32-characters
+          FRONTEND_ORIGINS: https://example.invalid
+        run: |
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.dev.yaml config --quiet
+      - name: Build images without starting or publishing services
+        run: |
+          docker build --tag cyferion-web:ci .
+          docker build --tag cyferion-api:ci Cyferion.tech/services/BACKEND-JS
+          docker build --tag cyferion-chat:ci Cyferion.tech/Python-servers/chat-room-py
 
-      - name: ESLint
-        run: npm run -s lint
-
-      - name: Node syntax check (API)
-        run: node --check Cyferion.tech/services/BACKEND-JS/server.js
-
-      - name: Python syntax compile (smoke)
-        run: python -m compileall Cyferion.tech/Python-servers
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check credential filenames and high-signal patterns
+        run: python scripts/check-secrets.py --tracked
+      - name: Scan Git history with checksum-verified Gitleaks
+        run: bash scripts/run-gitleaks.sh

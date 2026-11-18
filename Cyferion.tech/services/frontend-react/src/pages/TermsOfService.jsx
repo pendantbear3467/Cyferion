@@ -2,10 +2,10 @@ import { InfoPage } from './InfoPage'
 
 export function TermsOfService() {
   return (
-    <InfoPage title="Terms of Service" effectiveDate="February 10, 2026">
+    <InfoPage title="Terms of Service" effectiveDate="November 14, 2026">
       <p>
         These Terms of Service ("Terms") govern your access to and use of Cyferion and its related services,
-        including server hosting, cloud storage, VPN tools, and community features (collectively, the "Services").
+        including accounts and community text chat (collectively, the "Services").
         By accessing or using the Services you agree to be bound by these Terms.
       </p>
 
@@ -36,9 +36,9 @@ export function TermsOfService() {
 
       <h2>4. Server Hosting & Subscriptions</h2>
       <p>
-        Hosting plans are billed as described on the pricing page. You may cancel your subscription at any time
-        through your account settings. Cancellations take effect at the end of the current billing period; no
-        partial-period refunds are issued unless required by law.
+        Hosting, paid subscriptions, cloud storage, and VPN tools are planned and are not available for purchase.
+        Subscription records shown in account settings do not establish a billing agreement or provisioned service.
+        No uptime, support, or backup guarantees are offered for this development release.
       </p>
 
       <h2>5. Privacy</h2>

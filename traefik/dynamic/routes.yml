@@ -1,50 +1,11 @@
 http:
   routers:
-    api:
-      entryPoints:
-        - web
-      rule: Host(`api.cyferion.tech`)
-      service: api
-      priority: 100
-
-    grafana:
-      entryPoints:
-        - web
-      rule: PathPrefix(`/grafana`)
-      service: grafana
-      priority: 30
-
-    prometheus:
-      entryPoints:
-        - web
-      rule: PathPrefix(`/prometheus`)
-      service: prometheus
-      priority: 20
-
     web:
-      entryPoints:
-        - web
+      entryPoints: [web]
       rule: PathPrefix(`/`)
       service: web
-      priority: 1
-
   services:
-    api:
-      loadBalancer:
-        servers:
-          - url: http://api:5050
-
     web:
       loadBalancer:
         servers:
-          - url: http://web:80
-
-    grafana:
-      loadBalancer:
-        servers:
-          - url: http://grafana:3000
-
-    prometheus:
-      loadBalancer:
-        servers:
-          - url: http://prometheus:9090
+          - url: http://web:8080

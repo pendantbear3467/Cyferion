@@ -9,13 +9,11 @@ export async function ensureCsrfCookie() {
 }
 
 export async function getCsrfToken() {
-  try {
-    const res = await apiFetch('/auth/csrf', { method: 'GET' })
-    const data = await res.json()
-    return (data && data.csrfToken) ? String(data.csrfToken) : ''
-  } catch {
-    return ''
-  }
+  const res = await apiFetch('/auth/csrf', { method: 'GET' })
+  if (!res.ok) throw new Error('csrf_failed')
+  const data = await res.json()
+  if (!data?.csrfToken) throw new Error('csrf_failed')
+  return String(data.csrfToken)
 }
 
 export async function fetchMe() {
@@ -26,11 +24,23 @@ export async function fetchMe() {
 }
 
 export async function logout() {
-  try {
-    await apiFetch('/auth/logout', { method: 'POST' })
-  } catch {
-    // ignore
+  const csrfToken = await getCsrfToken()
+  const res = await apiFetch('/auth/logout', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+  })
+  if (!res.ok) throw new Error('logout_failed')
+}
+
+export function safeNextPath(search) {
+  const next = new URLSearchParams(search).get('next')
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\') || [...next].some((char) => char.charCodeAt(0) <= 32)) {
+    return '/dashboards.html'
   }
+  const target = new URL(next, window.location.origin)
+  return target.origin === window.location.origin
+    ? target.pathname + target.search + target.hash
+    : '/dashboards.html'
 }
 
 export function humanAuthError(code) {
@@ -41,6 +51,8 @@ export function humanAuthError(code) {
     case 'email_in_use': return 'That email is already in use.'
     case 'invalid_email': return 'Please enter a valid email.'
     case 'weak_password': return 'Password must be at least 12 characters.'
+    case 'password_too_long': return 'Password is too long. Use at most 72 UTF-8 bytes.'
+    case 'name_too_long': return 'Display name must be 120 characters or fewer.'
     case 'csrf_failed': return 'Security check failed. Refresh the page and try again.'
     default: return 'Something went wrong. Please try again.'
   }

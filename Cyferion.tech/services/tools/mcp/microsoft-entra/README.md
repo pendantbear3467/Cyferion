@@ -1,5 +1,5 @@
-# Microsoft Entra (2FA)
+# Microsoft Entra tooling placeholder
 
-Placeholder folder for Microsoft Entra ID / Azure AD related tooling.
+This directory is reserved for possible Microsoft Entra ID / Azure AD development tooling.
 
-The production OAuth flow currently lives in the API.
+No Microsoft OAuth or MFA flow is implemented in this repository. Provider registration, consent, callback validation, account linking, and recovery requirements must be designed before enabling one.

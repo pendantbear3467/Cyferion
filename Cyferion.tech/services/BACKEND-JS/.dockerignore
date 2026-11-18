@@ -1,0 +1,14 @@
+node_modules
+test
+tests
+.env
+.env.*
+*.env
+.npmrc
+.pypirc
+.netrc
+*.pem
+*.key
+*credential*.json
+*.log
+Dockerfile

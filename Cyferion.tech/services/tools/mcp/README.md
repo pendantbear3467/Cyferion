@@ -1,11 +1,11 @@
-# MCP Tools
+# MCP tooling placeholders
 
-Folder structure:
+- `azure/`: Azure tooling notes
+- `microsoft-entra/`: Microsoft Entra ID tooling notes
+- `google/`: Google tooling notes
+- `discord/`: Discord tooling notes
+- `openai-terra/`: Terra chatbot integration requirements
 
-- `azure/`: Azure MCP-related helpers/config
-- `microsoft-entra/`: Microsoft Entra ID (2FA/OAuth) tooling
-- `google/`: Google dev tooling
-- `discord/`: Discord dev tooling
-- `openai-terra/`: OpenAI/Terra chatbot integration placeholders
+These folders contain documentation only. The API implements email/password authentication; Google/Microsoft/Discord OAuth and MFA are not implemented. There is no MCP server wiring or production OpenAI integration in this directory.
 
-Note: This repo currently uses OAuth in the API (`projects/cyferion/api/server.js`). MCP server wiring can be added here without mixing it into production app code.
+The current application API is `Cyferion.tech/services/BACKEND-JS`, and its frontend is `Cyferion.tech/services/frontend-react`. The old `projects/cyferion/*` paths are obsolete. See the [Terra integration requirements](../../../../docs/terra-integration.md) before adding a chatbot service.

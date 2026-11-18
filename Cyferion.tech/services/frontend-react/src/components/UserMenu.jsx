@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { logout } from '../lib/auth'
 import { useAuth } from './authContext'
@@ -7,6 +7,8 @@ export function UserMenu({ initials, name, email }) {
   const { setUser } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
   const wrapperRef = useRef(null)
 
   useEffect(() => {
@@ -29,9 +31,19 @@ export function UserMenu({ initials, name, email }) {
   }, [open])
 
   async function doLogout() {
-    await logout()
-    setUser(null)
-    navigate('/')
+    setSigningOut(true)
+    setLogoutError('')
+    try {
+      await logout()
+      startTransition(() => {
+        setUser(null)
+        navigate('/', { replace: true })
+      })
+    } catch {
+      setLogoutError('Unable to sign out. Check your connection and try again.')
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   function go(path) {
@@ -79,9 +91,10 @@ export function UserMenu({ initials, name, email }) {
         </div>
         <div className="user-dropdown-divider"></div>
         <div className="user-dropdown-actions">
-          <button className="user-action user-action-danger" type="button" role="menuitem" onClick={doLogout}>
+          {logoutError && <p role="alert">{logoutError}</p>}
+          <button className="user-action user-action-danger" type="button" role="menuitem" onClick={doLogout} disabled={signingOut}>
             <i className="fas fa-arrow-right-from-bracket user-action-icon"></i>
-            Sign out
+            {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
         </div>
       </div>

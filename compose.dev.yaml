@@ -1,0 +1,19 @@
+# Explicit opt-in for host Vite/API development. Never use this override publicly.
+services:
+  api:
+    ports:
+      - 127.0.0.1:5050:5050
+    environment:
+      NODE_ENV: development
+      COOKIE_SECURE: "false"
+      FRONTEND_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080
+      TRUST_PROXY: "false"
+  chat:
+    ports:
+      - 127.0.0.1:6789:6789
+    environment:
+      NODE_ENV: development
+      FRONTEND_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080
+  postgres:
+    ports:
+      - 127.0.0.1:5432:5432

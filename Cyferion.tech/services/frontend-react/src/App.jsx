@@ -33,7 +33,7 @@ export default function App() {
           </ProtectedRoute>
         )}
       />
-      <Route path="/chat-room.html" element={<ChatRoom />} />
+      <Route path="/chat-room.html" element={<ProtectedRoute><ChatRoom /></ProtectedRoute>} />
       <Route path="/contact.html" element={<Contact />} />
       <Route path="/registration/registration.html" element={<Registration />} />
       <Route path="/information/PrivacyPolicy.html" element={<PrivacyPolicy />} />

@@ -8,7 +8,7 @@
     "files.insertFinalNewline": true,
 
     // ESLint (you chose ESLint-only; no Prettier settings here)
-    "eslint.useFlatConfig": false,
+    "eslint.useFlatConfig": true,
     "eslint.validate": [
         "javascript",
         "javascriptreact"

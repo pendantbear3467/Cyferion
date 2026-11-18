@@ -9,13 +9,14 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/health': {
+      '/api': {
         target: 'http://localhost:5050',
         changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api(?=\/|$)/, ''),
       },
-      '/auth': {
-        target: 'http://localhost:5050',
-        changeOrigin: true,
+      '/chat/ws': {
+        target: 'ws://localhost:6789',
+        ws: true,
       },
     },
   },
