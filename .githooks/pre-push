@@ -1,46 +1,20 @@
 #!/bin/sh
 set -eu
 
-# Blocks pushing commits that introduce env/secrets files.
-# Note: Can still be bypassed with --no-verify; CI will catch in GitHub.
-
-remote_name="$1"
-remote_url="$2"
-
-offenders=""
-
-to_lower() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
-}
-
-offenders=""
-while read -r local_ref local_sha remote_ref remote_sha; do
-  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
-    range="$local_sha"
-  else
-    range="$remote_sha..$local_sha"
-  fi
-
-  oldIFS="$IFS"
-  IFS='
-'
-  for path in $(git diff --name-only "$range" 2>/dev/null || true); do
-    lower=$(to_lower "$path")
-    case "$lower" in
-      .env|.env.*|*.env|*.env.*|.envrc|.envrc.*|.npmrc|.pypirc|.netrc|*.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|*.kdb|*.tfstate|*.tfstate.*)
-        offenders="${offenders}\n - ${path}"
-        ;;
-    esac
-  done
-  IFS="$oldIFS"
-done
-
-if [ -n "$offenders" ]; then
-  echo "ERROR: Push blocked — env/secrets-like files detected in range to push to $remote_name ($remote_url)."
-  printf "%b\n" "$offenders" | sort -u
-  echo ""
-  echo "Remove these from history before pushing (or rename to *.example/*.template)."
-  exit 1
+cd "$(git rev-parse --show-toplevel)"
+if command -v python3 >/dev/null 2>&1; then
+  scanner_python=python3
+else
+  scanner_python=python
 fi
-
-exit 0
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  # Deleting a ref introduces no blobs. New refs inspect every reachable commit.
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then
+    revision_range="$local_sha"
+  else
+    revision_range="$remote_sha..$local_sha"
+  fi
+  "$scanner_python" scripts/check-secrets.py --range "$revision_range"
+done

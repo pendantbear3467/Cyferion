@@ -5,27 +5,13 @@ import { AppShell } from '../components/AppShell'
 
 export function Home() {
   const [apiBadge, setApiBadge] = useState('Checking…')
-
   useEffect(() => {
     document.title = 'Cyferion'
-  }, [])
-
-  useEffect(() => {
     let cancelled = false
-
-    async function run() {
-      try {
-        const res = await apiFetch('/health', { method: 'GET' })
-        if (!cancelled) setApiBadge(res.ok ? 'Online' : 'Offline')
-      } catch {
-        if (!cancelled) setApiBadge('Offline')
-      }
-    }
-
-    run()
-    return () => {
-      cancelled = true
-    }
+    apiFetch('/health').then((response) => {
+      if (!cancelled) setApiBadge(response.ok ? 'Online' : 'Offline')
+    }).catch(() => { if (!cancelled) setApiBadge('Offline') })
+    return () => { cancelled = true }
   }, [])
 
   return (
@@ -33,175 +19,32 @@ export function Home() {
       <section className="hero" aria-label="Cyferion overview">
         <div className="hero-inner">
           <div>
-            <h1>Build. Host. Secure. Connect.</h1>
-            <p>
-              Cyferion is a hub for privacy tools, server hosting, cloud storage, and interactive communities — plus a
-              public portfolio of projects and demos.
-            </p>
+            <h1>A place to connect and build.</h1>
+            <p>Cyferion is an early-stage community project. Create an account, manage your profile, and join text chat with other members.</p>
             <div className="cta">
-              <Link className="button primary" to="/dashboards.html">Explore dashboards</Link>
-              <Link className="button" to="/registration/registration.html">Create an account</Link>
-              <Link className="button" to="/contact.html">Request access / Contact</Link>
+              <Link className="button primary" to="/registration/registration.html">Create an account</Link>
+              <Link className="button" to="/chat-room.html">Join text chat</Link>
+              <Link className="button" to="/contact.html">Contact</Link>
             </div>
-            <ul className="pills" aria-label="Highlights">
-              <li>VPN &amp; privacy</li>
-              <li>Hosting</li>
-              <li>Cloud storage</li>
-              <li>Live chat rooms</li>
-              <li>Project portfolio</li>
-            </ul>
+            <ul className="pills" aria-label="Available features"><li>Member accounts</li><li>Text chat</li><li>Contact form</li></ul>
           </div>
-
-          <aside className="hero-panel" aria-label="Status">
-            <div className="kv">
-              <div className="kv-row">
-                <strong>API</strong>
-                <span>{apiBadge}</span>
-              </div>
-              <div className="kv-row">
-                <strong>Security</strong>
-                <span>HTTPS-first • CSP • safe links</span>
-              </div>
-            </div>
+          <aside className="hero-panel" aria-label="Service status">
+            <div className="kv"><div className="kv-row"><strong>Application API</strong><span>{apiBadge}</span></div><div className="kv-row"><strong>Project stage</strong><span>Development</span></div></div>
           </aside>
         </div>
       </section>
-
-      <section className="section" aria-label="What Cyferion offers">
-        <h2>Services &amp; Projects</h2>
+      <section className="section" aria-label="Current features">
+        <h2>Available now</h2>
         <div className="grid">
-          <div className="card">
-            <h3>VPN &amp; privacy tools</h3>
-            <p>Simple onboarding, device profiles, and secure defaults.</p>
-            <p><Link to="/contact.html">Join the early access list</Link>.</p>
-          </div>
-          <div className="card">
-            <h3>Monitoring dashboard</h3>
-            <p>Live Prometheus metrics for infrastructure and services.</p>
-            <p><Link to="/dashboards.html">View dashboards</Link>.</p>
-          </div>
-          <div className="card">
-            <h3>Server hosting</h3>
-            <p>App hosting, game servers, and monitoring dashboards.</p>
-            <p><Link to="/server-hosting.html">See hosting plans</Link>.</p>
-          </div>
-          <div className="card">
-            <h3>Cloud storage</h3>
-            <p>Encrypted storage, sharing, and access controls.</p>
-            <p><Link to="/contact.html">Request a storage demo</Link>.</p>
-          </div>
-          <div className="card">
-            <h3>Live chat rooms</h3>
-            <p>Discord-like communities with realtime rooms and moderation tools.</p>
-            <p><Link to="/registration/registration.html">Sign in</Link> to reserve your handle.</p>
-          </div>
+          <div className="card"><h3>Your account</h3><p>Update your display name and password, and review saved preferences.</p><p><Link to="/account/settings">Account settings</Link></p></div>
+          <div className="card"><h3>Community text chat</h3><p>One shared room for signed-in members. Messages have no saved history; voice and video are not available.</p><p><Link to="/chat-room.html">Open chat</Link></p></div>
+          <div className="card"><h3>Service status</h3><p>Check application availability. Detailed infrastructure monitoring is restricted to operators.</p><p><Link to="/dashboards.html">Open dashboard</Link></p></div>
         </div>
       </section>
-
-      {/* Stats Section */}
-      <section className="section stats-section" aria-label="Platform Statistics">
-        <h2>Trusted by Developers Worldwide</h2>
-        <div className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-number">99.9%</div>
-            <div className="stat-label">Uptime</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-number">1000+</div>
-            <div className="stat-label">Active Users</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-number">24/7</div>
-            <div className="stat-label">Support</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-number">50+</div>
-            <div className="stat-label">Countries</div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="section features-section" aria-label="Key Features">
-        <h2>Why Choose Cyferion?</h2>
-        <div className="grid">
-          <div className="card feature-card">
-            <div className="feature-icon">🔒</div>
-            <h3>Military-Grade Security</h3>
-            <p>End-to-end encryption, zero-knowledge architecture, and regular security audits keep your data safe.</p>
-          </div>
-          <div className="card feature-card">
-            <div className="feature-icon">⚡</div>
-            <h3>Lightning Fast</h3>
-            <p>Powered by cutting-edge infrastructure with global CDN and optimized routing for minimal latency.</p>
-          </div>
-          <div className="card feature-card">
-            <div className="feature-icon">🌍</div>
-            <h3>Global Network</h3>
-            <p>Server locations across 50+ countries ensuring you always have a nearby connection point.</p>
-          </div>
-          <div className="card feature-card">
-            <div className="feature-icon">📊</div>
-            <h3>Real-time Analytics</h3>
-            <p>Monitor your services with comprehensive dashboards and real-time metrics tracking.</p>
-          </div>
-          <div className="card feature-card">
-            <div className="feature-icon">💰</div>
-            <h3>Competitive Pricing</h3>
-            <p>Transparent pricing with no hidden fees. Pay only for what you use with flexible plans.</p>
-          </div>
-          <div className="card feature-card">
-            <div className="feature-icon">🤝</div>
-            <h3>Expert Support</h3>
-            <p>Dedicated support team available 24/7 to help you with any questions or issues.</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonials Section */}
-      <section className="section testimonials-section" aria-label="User Testimonials">
-        <h2>What Our Users Say</h2>
-        <div className="testimonials-grid">
-          <div className="testimonial-card">
-            <div className="testimonial-content">
-              "Cyferion has transformed how we manage our infrastructure. The hosting platform is incredibly reliable."
-            </div>
-            <div className="testimonial-author">
-              <strong>Alex Chen</strong>
-              <span>Senior DevOps Engineer</span>
-            </div>
-          </div>
-          <div className="testimonial-card">
-            <div className="testimonial-content">
-              "The privacy tools are top-notch. Finally, a platform that takes security seriously without compromising usability."
-            </div>
-            <div className="testimonial-author">
-              <strong>Sarah Martinez</strong>
-              <span>Security Consultant</span>
-            </div>
-          </div>
-          <div className="testimonial-card">
-            <div className="testimonial-content">
-              "Best server hosting experience I've had. Setup was seamless and the dashboard is incredibly intuitive."
-            </div>
-            <div className="testimonial-author">
-              <strong>James Wilson</strong>
-              <span>Full-Stack Developer</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Call to Action Section */}
-      <section className="section cta-section" aria-label="Get Started">
-        <div className="cta-box">
-          <h2>Ready to Get Started?</h2>
-          <p>Join thousands of developers and businesses who trust Cyferion for their hosting and privacy needs.</p>
-          <div className="cta">
-            <Link className="button primary large" to="/registration/registration.html">Create Free Account</Link>
-            <Link className="button large" to="/contact.html">Talk to Sales</Link>
-          </div>
-        </div>
+      <section className="section" aria-label="Future services">
+        <h2>In development</h2>
+        <p>Hosting, cloud storage, VPN tools, social sign-in, and the Terra chatbot are planned. They are not available for purchase or use in this release.</p>
+        <div className="cta"><Link className="button" to="/server-hosting.html">Hosting plans</Link><Link className="button" to="/contact.html">Share feedback</Link></div>
       </section>
     </AppShell>
   )

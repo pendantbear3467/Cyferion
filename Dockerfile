@@ -1,25 +1,19 @@
-# Central container for Cyferion web + API + chat-room
-FROM node:22-alpine
+# syntax=docker/dockerfile:1
+# Build from repository root; only static output enters the runtime image.
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS frontend-build
+WORKDIR /build
+COPY Cyferion.tech/services/frontend-react/package.json Cyferion.tech/services/frontend-react/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY Cyferion.tech/services/frontend-react/ ./
+RUN npm run build \
+    && find out -type d -exec chmod 755 {} + \
+    && find out -type f -exec chmod 644 {} +
 
-RUN apk add --no-cache python3 py3-websockets supervisor
-
-WORKDIR /app
-
-# Install API dependencies first for better caching
-COPY projects/cyferion/api/package.json projects/cyferion/api/package-lock.json /app/projects/cyferion/api/
-RUN cd /app/projects/cyferion/api && npm ci --omit=dev
-
-# Copy app sources
-COPY projects/cyferion/api /app/projects/cyferion/api
-COPY projects/cyferion/web /app/projects/cyferion/web
-COPY internal/public/chat-room /app/internal/public/chat-room
-
-# Supervisor config
-COPY infrastructure/docker/supervisord.conf /etc/supervisord.conf
-
-ENV NODE_ENV=production
-ENV PORT=5050
-
-EXPOSE 5500 5050 6789
-
-CMD ["supervisord", "-c", "/etc/supervisord.conf"]
+FROM nginx:stable-alpine@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a
+COPY --chmod=644 nginx/nginx.conf /etc/nginx/nginx.conf
+COPY --chmod=644 nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY --from=frontend-build /build/out/ /usr/share/nginx/html/
+USER nginx
+EXPOSE 8080
+ENTRYPOINT ["nginx"]
+CMD ["-g", "daemon off;"]

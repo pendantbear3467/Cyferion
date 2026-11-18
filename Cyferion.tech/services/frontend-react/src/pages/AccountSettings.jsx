@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { startTransition, useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../components/authContext'
 import {
@@ -30,11 +30,12 @@ function Field({ label, hint, children }) {
   )
 }
 
-function Toggle({ checked, onChange, label, id }) {
+function Toggle({ checked, onChange, label, id, disabled = false }) {
   return (
     <label className="as-toggle" htmlFor={id}>
       <input
         id={id}
+        disabled={disabled}
         type="checkbox"
         className="as-toggle-input"
         checked={checked}
@@ -48,6 +49,37 @@ function Toggle({ checked, onChange, label, id }) {
 
 function Notice({ type, children }) {
   return <p className={`as-notice as-notice-${type}`} role={type === 'error' ? 'alert' : 'status'}>{children}</p>
+}
+
+function useAccountData(load) {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    async function run() {
+      setLoading(true)
+      setError('')
+      try {
+        const result = await load()
+        if (!cancelled) setData(result)
+      } catch {
+        if (!cancelled) setError('Unable to load this section. Check your connection and try again.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    run()
+    return () => { cancelled = true }
+  }, [load, attempt])
+
+  return { data, setData, loading, error, retry: () => setAttempt((value) => value + 1) }
+}
+
+function LoadFailure({ error, retry }) {
+  return <div className="as-section"><Notice type="error">{error}</Notice><button type="button" className="as-btn" onClick={retry}>Try again</button></div>
 }
 
 // ─── Sections ─────────────────────────────────────────────────────────────────
@@ -113,25 +145,13 @@ function ProfileSection({ user }) {
 }
 
 function PrivacySection() {
-  const [settings, setSettings] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const { data: settings, setData: setSettings, loading, error: loadError, retry } = useAccountData(fetchSettings)
   const [saving, setSaving] = useState(null)
   const [msg, setMsg] = useState(null)
 
-  useEffect(() => {
-    fetchSettings().then((s) => {
-      setSettings(s || {
-        analytics_enabled: true,
-        cookies_accepted: true,
-        cache_enabled: true,
-        developer_mode: false,
-        experimental_features: false,
-      })
-      setLoading(false)
-    })
-  }, [])
 
   async function toggle(key, value) {
+    if (saving) return
     setSaving(key)
     setMsg(null)
     try {
@@ -145,24 +165,26 @@ function PrivacySection() {
     }
   }
 
-  if (loading) return <div className="as-section"><p className="as-loading">Loading…</p></div>
+  if (loading) return <div className="as-section"><p className="as-loading" role="status">Loading…</p></div>
+  if (loadError) return <LoadFailure error={loadError} retry={retry} />
 
   return (
     <div className="as-section">
       <SectionTitle>Privacy &amp; Data</SectionTitle>
       <p className="as-desc">
-        Control how Cyferion uses your data. Changes apply immediately and are stored server-side
-        so they follow you across devices.
+        These saved preferences are a preview for future controls. They do not currently change
+        cookies, caching, or analytics behavior. Essential sign-in cookies remain required.
       </p>
       {msg && <Notice type={msg.type === 'ok' ? 'success' : 'error'}>{msg.text}</Notice>}
 
       <div className="as-toggle-list">
         <div className="as-toggle-row">
           <div>
-            <strong>Accept cookies</strong>
-            <p>Allow Cyferion to store essential session cookies. Disabling this will sign you out.</p>
+            <strong>Optional cookie preference</strong>
+            <p>Save your preference for future optional cookies. Use Sign out to end your current session.</p>
           </div>
           <Toggle
+            disabled={!!saving}
             id="cookies"
             checked={!!settings?.cookies_accepted}
             onChange={(v) => toggle('cookies_accepted', v)}
@@ -173,9 +195,10 @@ function PrivacySection() {
         <div className="as-toggle-row">
           <div>
             <strong>Browser cache</strong>
-            <p>Allow your browser to cache Cyferion pages for faster load times. Disable for a fresh page on every visit.</p>
+            <p>Save a preference for future cache controls. Your browser currently manages its own cache.</p>
           </div>
           <Toggle
+            disabled={!!saving}
             id="cache"
             checked={!!settings?.cache_enabled}
             onChange={(v) => toggle('cache_enabled', v)}
@@ -186,9 +209,10 @@ function PrivacySection() {
         <div className="as-toggle-row">
           <div>
             <strong>Usage analytics</strong>
-            <p>Allow Cyferion to collect anonymised usage data to improve the platform. No personal data is shared with third parties.</p>
+            <p>Save a preference for future usage analytics. This application currently has no analytics integration.</p>
           </div>
           <Toggle
+            disabled={!!saving}
             id="analytics"
             checked={!!settings?.analytics_enabled}
             onChange={(v) => toggle('analytics_enabled', v)}
@@ -206,6 +230,8 @@ function PrivacySection() {
 }
 
 function SecuritySection() {
+  const { setUser } = useAuth()
+  const navigate = useNavigate()
   const [current, setCurrent] = useState('')
   const [newPass, setNewPass] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -224,7 +250,10 @@ function SecuritySection() {
     setSaving(true)
     try {
       await changePassword({ currentPassword: current, newPassword: newPass })
-      setMsg({ type: 'ok', text: 'Password changed successfully.' })
+      startTransition(() => {
+        setUser(null)
+        navigate('/registration/registration.html?passwordChanged=1', { replace: true })
+      })
       setCurrent('')
       setNewPass('')
       setConfirm('')
@@ -248,7 +277,7 @@ function SecuritySection() {
         <span className="as-badge as-badge-green">CSRF protection</span>
         <span className="as-badge as-badge-green">Rate limiting</span>
         <span className="as-badge as-badge-green">Brute-force lockout</span>
-        <span className="as-badge as-badge-green">Secure session cookies</span>
+        <span className="as-badge as-badge-green">HttpOnly session cookies</span>
       </div>
 
       {msg && <Notice type={msg.type === 'ok' ? 'success' : 'error'}>{msg.text}</Notice>}
@@ -258,6 +287,7 @@ function SecuritySection() {
             <input
               className="as-input"
               type={showCurrent ? 'text' : 'password'}
+              aria-label="Current password"
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
               required
@@ -273,6 +303,7 @@ function SecuritySection() {
             <input
               className="as-input"
               type={showNew ? 'text' : 'password'}
+              aria-label="New password"
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
               required
@@ -288,6 +319,7 @@ function SecuritySection() {
           <input
             className="as-input"
             type="password"
+            aria-label="Confirm new password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             required
@@ -305,19 +337,13 @@ function SecuritySection() {
 }
 
 function AdvancedSection() {
-  const [settings, setSettings] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const { data: settings, setData: setSettings, loading, error: loadError, retry } = useAccountData(fetchSettings)
   const [saving, setSaving] = useState(null)
   const [msg, setMsg] = useState(null)
 
-  useEffect(() => {
-    fetchSettings().then((s) => {
-      setSettings(s || { developer_mode: false, experimental_features: false })
-      setLoading(false)
-    })
-  }, [])
 
   async function toggle(key, value) {
+    if (saving) return
     setSaving(key)
     setMsg(null)
     try {
@@ -331,14 +357,15 @@ function AdvancedSection() {
     }
   }
 
-  if (loading) return <div className="as-section"><p className="as-loading">Loading…</p></div>
+  if (loading) return <div className="as-section"><p className="as-loading" role="status">Loading…</p></div>
+  if (loadError) return <LoadFailure error={loadError} retry={retry} />
 
   return (
     <div className="as-section">
       <SectionTitle>Advanced</SectionTitle>
       <p className="as-desc">
-        Developer and experimental options. These settings are intended for software engineers and
-        technical users. Experimental features may change or be removed without notice.
+        Save your preferences for future developer and experimental features.
+        These switches do not currently enable extra capabilities or permissions.
       </p>
       <div className="as-badge-row">
         <span className="as-badge as-badge-purple">Developer</span>
@@ -352,12 +379,13 @@ function AdvancedSection() {
           <div>
             <strong>Developer mode</strong>
             <p>
-              Enables API response details, verbose error messages, and marks you as a developer
-              for beta feature invitations.
+              Save your interest in future developer features. This does not expose additional API
+              details or change account permissions.
             </p>
             <span className="as-badge as-badge-purple">Developer</span>
           </div>
           <Toggle
+            disabled={!!saving}
             id="developer_mode"
             checked={!!settings?.developer_mode}
             onChange={(v) => toggle('developer_mode', v)}
@@ -370,12 +398,13 @@ function AdvancedSection() {
             <div>
               <strong>Experimental features</strong>
               <p>
-                Opt into features that are still in active development. These may be unstable,
-                subject to change, and are not covered by standard SLAs.
+                Save your interest in trying future experimental features.
+                No experimental features are enabled by this preference today.
               </p>
               <span className="as-badge as-badge-yellow">Experimental</span>
             </div>
             <Toggle
+              disabled={!!saving}
               id="experimental"
               checked={!!settings?.experimental_features}
               onChange={(v) => toggle('experimental_features', v)}
@@ -386,7 +415,7 @@ function AdvancedSection() {
       </div>
 
       {!settings?.developer_mode && (
-        <p className="as-subtle">Enable Developer mode to unlock Experimental features.</p>
+        <p className="as-subtle">Enable the developer preference to save an experimental-feature preference.</p>
       )}
     </div>
   )
@@ -400,18 +429,11 @@ const PLAN_LABELS = {
 }
 
 function SubscriptionSection() {
-  const [sub, setSub] = useState(undefined)
-  const [loading, setLoading] = useState(true)
+  const { data: sub, setData: setSub, loading, error: loadError, retry } = useAccountData(fetchSubscription)
   const [cancelling, setCancelling] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [msg, setMsg] = useState(null)
 
-  useEffect(() => {
-    fetchSubscription().then((s) => {
-      setSub(s)
-      setLoading(false)
-    })
-  }, [])
 
   async function onCancel() {
     setCancelling(true)
@@ -419,7 +441,7 @@ function SubscriptionSection() {
     try {
       await cancelSubscription()
       setSub((prev) => ({ ...prev, status: 'cancelled', cancelled_at: new Date().toISOString() }))
-      setMsg({ type: 'ok', text: 'Your subscription has been cancelled. Access continues until the end of the billing period.' })
+      setMsg({ type: 'ok', text: 'The subscription record has been marked cancelled.' })
       setConfirmCancel(false)
     } catch (err) {
       setMsg({ type: 'error', text: humanAccountError(err.message) })
@@ -428,12 +450,13 @@ function SubscriptionSection() {
     }
   }
 
-  if (loading) return <div className="as-section"><p className="as-loading">Loading…</p></div>
+  if (loading) return <div className="as-section"><p className="as-loading" role="status">Loading…</p></div>
+  if (loadError) return <LoadFailure error={loadError} retry={retry} />
 
   return (
     <div className="as-section">
       <SectionTitle>Subscription</SectionTitle>
-      <p className="as-desc">View your active hosting plan and manage your subscription.</p>
+      <p className="as-desc">View saved subscription records. Hosting purchases, billing, and provisioning are not available yet.</p>
 
       {msg && <Notice type={msg.type === 'ok' ? 'success' : 'error'}>{msg.text}</Notice>}
 
@@ -471,7 +494,7 @@ function SubscriptionSection() {
                 </button>
               ) : (
                 <div className="as-confirm-box">
-                  <p><strong>Are you sure?</strong> Your subscription will be cancelled at the end of the current billing period. This cannot be undone.</p>
+                  <p><strong>Are you sure?</strong> This marks the saved subscription record as cancelled. It does not contact a payment provider or change a running server.</p>
                   <div className="as-actions">
                     <button className="as-btn as-btn-danger" type="button" onClick={onCancel} disabled={cancelling}>
                       {cancelling ? 'Cancelling…' : 'Yes, cancel my subscription'}
@@ -495,7 +518,9 @@ function SubscriptionSection() {
 export function AccountSettings() {
   const { user, loading } = useAuth()
   const navigate = useNavigate()
-  const [activeSection, setActiveSection] = useState('profile')
+  const location = useLocation()
+  const requestedSection = location.hash.slice(1)
+  const activeSection = SECTIONS.includes(requestedSection) ? requestedSection : 'profile'
 
   useEffect(() => {
     document.title = 'Account Settings • Cyferion'
@@ -528,7 +553,7 @@ export function AccountSettings() {
       <div className="as-page">
         <div className="as-header">
           <h1>Account Settings</h1>
-          <p>Manage your profile, privacy, security, and billing preferences.</p>
+          <p>Manage your profile, saved preferences, security, and subscription records.</p>
         </div>
 
         <div className="as-layout">
@@ -538,7 +563,7 @@ export function AccountSettings() {
                 key={item.id}
                 type="button"
                 className={`as-nav-item ${activeSection === item.id ? 'active' : ''}`}
-                onClick={() => setActiveSection(item.id)}
+                onClick={() => navigate({ pathname: location.pathname, search: location.search, hash: item.id }, { replace: true })}
                 aria-current={activeSection === item.id ? 'page' : undefined}
               >
                 <i className={`fas ${item.icon} as-nav-icon`}></i>

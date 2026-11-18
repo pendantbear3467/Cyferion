@@ -52,12 +52,12 @@ export function Contact() {
           <div>
             <h1>Contact Cyferion</h1>
             <p>
-              Use this form to request access, report a bug, or ask about VPNs, hosting, cloud storage, or interactive chat.
+              Use this form to report a bug, ask about your account, or share feedback. Hosting and cloud storage are planned services.
             </p>
 
             {status === 'success' ? (
               <div className="notice" role="status">
-                <strong>Message sent.</strong> We will get back to you as soon as possible.
+                <strong>Message received.</strong> For a time-sensitive request, email pendantbear3467@gmail.com directly.
               </div>
             ) : (
               <form className="form" autoComplete="on" onSubmit={onSubmit}>
@@ -82,7 +82,7 @@ export function Contact() {
 
                 <div className="field">
                   <label htmlFor="message">Message</label>
-                  <textarea id="message" name="message" rows={6} maxLength={2000} required value={message} onChange={(e) => setMessage(e.target.value)}></textarea>
+                  <textarea id="message" name="message" rows={6} minLength={10} maxLength={2000} required value={message} onChange={(e) => setMessage(e.target.value)}></textarea>
                 </div>
 
                 <div className="cta">

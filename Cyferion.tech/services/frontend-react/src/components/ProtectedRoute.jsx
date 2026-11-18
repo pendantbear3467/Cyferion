@@ -5,7 +5,7 @@ export function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
   const location = useLocation()
 
-  if (loading) return null
+  if (loading) return <p role="status">Checking your session…</p>
 
   if (!user) {
     const next = encodeURIComponent(location.pathname + (location.search || ''))

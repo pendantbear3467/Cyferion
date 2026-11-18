@@ -1,5 +1,7 @@
-# Cyferion Tools
+# Cyferion tools
 
-This folder is reserved for **tooling integrations** (not app code).
+This folder contains **tooling integration placeholders**, not production application code.
 
-- `mcp/`: connectors + configs for MCP servers (Azure, Entra, Google, Discord, etc.)
+- `mcp/`: planning notes for possible Azure, Entra, Google, Discord, and Terra tooling.
+
+No provider connector or MCP server is implemented here. Application features belong in their actual service directories. See the root [project documentation](../../../README.md) for implemented capabilities.

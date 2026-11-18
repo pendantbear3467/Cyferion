@@ -4,7 +4,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      // Start the full local stack (site + api + postgres + grafana + prometheus + chat)
+      // Start the full local stack (site + api + postgres + chat; monitoring is optional)
       "label": "compose: up (full)",
       "type": "shell",
       "command": "docker compose up -d",
@@ -29,7 +29,7 @@
       // Quick health check for the Node API (should return {"ok":true})
       "label": "api: health",
       "type": "shell",
-      "command": "curl -sS http://localhost:5050/health",
+      "command": "curl -sS http://localhost:8080/api/ready",
       "problemMatcher": []
     },
     {

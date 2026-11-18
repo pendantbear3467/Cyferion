@@ -1,11 +1,7 @@
-# OpenAI / Terra
+# Terra placeholder
 
-This folder is reserved for **Terra**, the Cyferion website chatbot.
+Terra is the proposed Cyferion website chatbot. This directory contains no application source, SDK client, MCP server, credentials, or runnable integration.
 
-You mentioned Terra’s code currently lives separately (PyCharm). When you’re ready, the cleanest integration path is usually:
+Earlier notes refer to an external PyCharm project. That source and its API contract have not been supplied or verified here. The intended boundary is browser → Cyferion API → internal Terra service, with provider credentials kept server-side.
 
-1. Run Terra as its own service (Python) with an HTTP API.
-2. Have `projects/cyferion/api` call Terra’s API.
-3. Keep chat UI (`projects/cyferion/web`) dumb: it talks to the Cyferion API, not directly to Terra.
-
-When you want, tell me Terra’s API contract (endpoints + auth), and I’ll wire it into this repo.
+See the [Terra integration requirements](../../../../../docs/terra-integration.md) for discovery, interface decisions, authorization, retention, tests, and rollout prerequisites. Do not substitute the room-chat protocol for an unspecified Terra API.

@@ -1,0 +1,12 @@
+__pycache__
+*.pyc
+.env
+.env.*
+*.env
+.pypirc
+.netrc
+*.pem
+*.key
+*credential*.json
+tests
+test_*.py

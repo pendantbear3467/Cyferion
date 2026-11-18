@@ -1,21 +1,17 @@
-# Git hooks (env/secret protection)
+# Local credential checks
 
-This repo includes hooks that block commits/pushes when `.env`/secrets-like files are staged.
+Run `bash scripts/install-githooks.sh` (Unix) or
+`./scripts/install-githooks.ps1` (PowerShell) to opt in. Python 3 is required.
+Hooks are tracked as executable; the Unix installer also repairs permissions.
 
-## Enable
+The pre-commit hook checks staged blobs. The pre-push hook checks each commit
+being introduced, including credentials subsequently deleted in the same push.
+Neither prints matched credential values. Deleting refs is allowed.
 
-Run one of:
+Environment files, including `.env.example`, remain prohibited by repository
+policy. Document variable names and placeholders in Markdown instead.
 
-- PowerShell: `./scripts/install-githooks.ps1`
-- Bash: `./scripts/install-githooks.sh`
-
-Or manually:
-
-```bash
-git config core.hooksPath .githooks
-```
-
-## Bypass (not recommended)
-
-- Commit bypass for a single command: `ALLOW_ENV_COMMIT=1 git commit ...`
-- `git commit --no-verify` and `git push --no-verify` bypass hooks, so CI still matters.
+The local filename/high-signal checks are deliberately limited. CI also runs
+Gitleaks; Git hooks can be bypassed with `--no-verify`, so they are not a security
+boundary. Enable required CI checks in GitHub separately; repository settings
+are not changed by these scripts.

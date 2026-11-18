@@ -1,22 +1,28 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ensureCsrfCookie, fetchMe } from '../lib/auth'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchMe } from '../lib/auth'
 import { AuthContext } from './authContext'
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUserState] = useState(null)
   const [loading, setLoading] = useState(true)
+  const revision = useRef(0)
+  const setUser = useCallback((value) => {
+    revision.current += 1
+    setUserState(value)
+    setLoading(false)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
+    const initialRevision = revision.current
 
     async function hydrate() {
       setLoading(true)
-      await ensureCsrfCookie()
       try {
         const me = await fetchMe()
-        if (!cancelled) setUser(me)
+        if (!cancelled && revision.current === initialRevision) setUserState(me)
       } catch {
-        if (!cancelled) setUser(null)
+        if (!cancelled && revision.current === initialRevision) setUserState(null)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -28,6 +34,6 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const value = useMemo(() => ({ user, setUser, loading }), [user, loading])
+  const value = useMemo(() => ({ user, setUser, loading }), [user, setUser, loading])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
