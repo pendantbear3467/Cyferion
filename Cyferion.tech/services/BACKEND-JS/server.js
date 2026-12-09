@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { readConfig } from './config.js';
 import { applyMigrations } from './migrate.js';
+import { createCsrfToken, isValidCsrfToken } from './security.js';
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
@@ -73,10 +74,17 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
     res.clearCookie('cyferion_session', cookieOptions(true));
     res.clearCookie('cyferion_csrf', cookieOptions(false));
   };
+  const setSessionCookies = (res, token) => {
+    res.cookie('cyferion_session', token, { ...cookieOptions(true), maxAge: SESSION_MS });
+    // A pre-login CSRF token must not remain valid after the session changes.
+    res.cookie('cyferion_csrf', createCsrfToken(config.jwtSecret, token), cookieOptions(false));
+  };
   function requireCsrf(req, res) {
-    const cookieToken = Buffer.from(getCookie(req, 'cyferion_csrf'));
+    const csrfToken = getCookie(req, 'cyferion_csrf');
+    const cookieToken = Buffer.from(csrfToken);
     const headerToken = Buffer.from(String(req.get('X-CSRF-Token') || ''));
-    if (!cookieToken.length || cookieToken.length !== headerToken.length || !crypto.timingSafeEqual(cookieToken, headerToken)) {
+    if (!isValidCsrfToken(csrfToken, config.jwtSecret, getCookie(req, 'cyferion_session'))
+        || cookieToken.length !== headerToken.length || !crypto.timingSafeEqual(cookieToken, headerToken)) {
       res.status(403).json({ error: 'csrf_failed' });
       return false;
     }
@@ -131,7 +139,9 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
     // Keep one token per browser cookie so parallel forms/tabs don't invalidate
     // the token returned to another in-flight request.
     const current = getCookie(req, 'cyferion_csrf');
-    const token = /^[a-f0-9]{48}$/.test(current) ? current : crypto.randomBytes(24).toString('hex');
+    const sessionToken = getCookie(req, 'cyferion_session');
+    const token = isValidCsrfToken(current, config.jwtSecret, sessionToken)
+      ? current : createCsrfToken(config.jwtSecret, sessionToken);
     res.cookie('cyferion_csrf', token, cookieOptions(false));
     res.json({ csrfToken: token });
   });
@@ -154,7 +164,7 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
           [user.id, user.email, user.name, passwordHash]);
         return issueSession(client, user);
       });
-      res.cookie('cyferion_session', token, { ...cookieOptions(true), maxAge: SESSION_MS });
+      setSessionCookies(res, token);
       res.json({ user });
     } catch (error) {
       if (error.code === '23505') return res.status(409).json({ error: 'email_in_use' });
@@ -174,7 +184,10 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
       if (!user) return { status: 401, error: 'invalid_credentials' };
       if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) return { status: 429, error: 'account_locked' };
       if (!await bcrypt.compare(password, user.password_hash)) {
-        const failed = Number(user.failed_logins || 0) + 1;
+        // A completed lockout starts a new attempt window instead of immediately
+        // locking the account again after the next single mistyped password.
+        const previous = user.locked_until ? 0 : Number(user.failed_logins || 0);
+        const failed = previous + 1;
         await client.query('update users set failed_logins = $1, locked_until = $2 where id = $3',
           [failed, failed >= 6 ? new Date(Date.now() + 15 * 60 * 1000) : null, user.id]);
         return { status: 401, error: 'invalid_credentials' };
@@ -183,7 +196,7 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
       return { token: await issueSession(client, user), user: { id: user.id, email: user.email, name: user.name } };
     });
     if (result.error) return res.status(result.status).json({ error: result.error });
-    res.cookie('cyferion_session', result.token, { ...cookieOptions(true), maxAge: SESSION_MS });
+    setSessionCookies(res, result.token);
     res.json({ user: result.user });
   }));
 
@@ -236,23 +249,40 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
     res.json({ profile: result.rows[0] });
   }));
 
-  app.patch('/account/password', asyncRoute(async (req, res) => {
+  const passwordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+    // A stolen session must not permit distributed guesses of the old password.
+    keyGenerator: (req) => req.authUserId,
+    message: { error: 'account_locked' },
+  });
+  app.patch('/account/password', asyncRoute(async (req, res, next) => {
     const userId = await requireAuth(req, res);
     if (!userId || !requireCsrf(req, res)) return;
+    req.authUserId = userId;
+    next();
+  }), passwordLimiter, asyncRoute(async (req, res) => {
+    const userId = req.authUserId;
     const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     if (!currentPassword || !newPassword) return res.status(400).json({ error: 'missing_fields' });
     if (newPassword.length < 12) return res.status(400).json({ error: 'weak_password' });
-    if (Buffer.byteLength(newPassword) > 72) return res.status(400).json({ error: 'password_too_long' });
+    if (Buffer.byteLength(currentPassword) > 72 || Buffer.byteLength(newPassword) > 72) return res.status(400).json({ error: 'password_too_long' });
     const result = await transaction(pool, async (client) => {
       const found = await client.query('select password_hash from users where id = $1 for update', [userId]);
       if (!found.rowCount) return 'user_not_found';
+      // A request may have waited behind another password change after the first
+      // authorization check. Recheck the session under the same transaction.
+      const session = await client.query(
+        'select user_id from sessions where token_hash = $1 and user_id = $2 and expires_at > now() for update',
+        [hashToken(getCookie(req, 'cyferion_session')), userId]
+      );
+      if (!session.rowCount) return 'invalid_token';
       if (!await bcrypt.compare(currentPassword, found.rows[0].password_hash)) return 'wrong_password';
       await client.query('update users set password_hash = $1 where id = $2', [await bcrypt.hash(newPassword, 12), userId]);
       await client.query('delete from sessions where user_id = $1', [userId]);
       return null;
     });
-    if (result) return res.status(result === 'user_not_found' ? 404 : 403).json({ error: result });
+    if (result) return res.status(result === 'user_not_found' ? 404 : result === 'invalid_token' ? 401 : 403).json({ error: result });
     clearSessionCookies(res);
     res.json({ ok: true });
   }));

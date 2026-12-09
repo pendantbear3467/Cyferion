@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import { notifyOtherTabs } from './sessionEvents'
 
 export async function ensureCsrfCookie() {
   try {
@@ -30,6 +31,7 @@ export async function logout() {
     headers: { 'X-CSRF-Token': csrfToken },
   })
   if (!res.ok) throw new Error('logout_failed')
+  notifyOtherTabs('invalidated')
 }
 
 export function safeNextPath(search) {
@@ -71,6 +73,7 @@ export async function login({ email, password, csrfToken }) {
   let json = null
   try { json = await res.json() } catch { /* ignore */ }
   if (!res.ok) throw new Error((json && json.error) ? String(json.error) : 'login_failed')
+  notifyOtherTabs('changed')
   return json
 }
 
@@ -87,5 +90,6 @@ export async function signup({ name, email, password, csrfToken }) {
   let json = null
   try { json = await res.json() } catch { /* ignore */ }
   if (!res.ok) throw new Error((json && json.error) ? String(json.error) : 'signup_failed')
+  notifyOtherTabs('changed')
   return json
 }

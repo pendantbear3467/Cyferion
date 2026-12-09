@@ -110,3 +110,8 @@ The API applies numbered migrations before accepting requests. An existing insta
 - [Security policy](SECURITY.md)
 
 Tool/MCP directories contain planning documentation, not production provider integrations. Terra's external source has not been supplied to this repository.
+
+## Code and security documentation
+
+- [Code guide: what each component does and why](docs/architecture-guide.md)
+- [December security fixes, validation and outstanding risks](docs/security-review-2026-12.md)

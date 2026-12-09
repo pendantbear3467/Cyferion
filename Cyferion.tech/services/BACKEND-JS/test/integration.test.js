@@ -44,16 +44,17 @@ test('PostgreSQL application and migration integration', { skip: !process.env.TE
   await once(server, 'listening');
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
   const base = `http://127.0.0.1:${server.address().port}`;
-  function client() {
+  function client(targetBase = base) {
     const cookies = new Map();
     return {
       cookies,
-      async request(endpoint, { method = 'GET', body, csrf = true } = {}) {
+      async request(endpoint, { method = 'GET', body, csrf = true, headers: extraHeaders = {} } = {}) {
         const headers = { Origin: 'http://localhost:3000' };
         if (cookies.size) headers.Cookie = [...cookies].map(([key, value]) => `${key}=${value}`).join('; ');
         if (csrf && method !== 'GET' && cookies.has('cyferion_csrf')) headers['X-CSRF-Token'] = cookies.get('cyferion_csrf');
         if (body !== undefined) headers['Content-Type'] = 'application/json';
-        const response = await fetch(`${base}${endpoint}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+        Object.assign(headers, extraHeaders);
+        const response = await fetch(`${targetBase}${endpoint}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
         for (const cookie of response.headers.getSetCookie()) {
           const [key, value] = cookie.split(';', 1)[0].split('=');
           if (value) cookies.set(key, value); else cookies.delete(key);
@@ -61,6 +62,27 @@ test('PostgreSQL application and migration integration', { skip: !process.env.TE
         return { status: response.status, body: await response.json(), response };
       },
     };
+  }
+  async function fixture(password, targetBase = base) {
+    const userId = crypto.randomUUID();
+    await pool.query('insert into users (id, email, password_hash) values ($1, $2, $3)',
+      [userId, `${userId}@example.test`, await bcrypt.hash(password, 4)]);
+    const token = jwt.sign({}, config.jwtSecret, {
+      algorithm: 'HS256', subject: userId, audience: 'cyferion-web', issuer: 'cyferion-api',
+      jwtid: crypto.randomUUID(), expiresIn: '1h',
+    });
+    await pool.query('insert into sessions (token_hash, user_id, expires_at) values ($1, $2, $3)',
+      [crypto.createHash('sha256').update(token).digest('hex'), userId, new Date(Date.now() + 3600000)]);
+    const browser = client(targetBase);
+    browser.cookies.set('cyferion_session', token);
+    await browser.request('/auth/csrf');
+    return { browser, userId, token };
+  }
+  async function extraServer(caseT, poolOverride = pool, configOverride = config) {
+    const extra = createApp({ pool: poolOverride, config: configOverride, logger: {} }).listen(0, '127.0.0.1');
+    await once(extra, 'listening');
+    caseT.after(() => new Promise((resolve) => { extra.close(resolve); extra.closeAllConnections(); }));
+    return `http://127.0.0.1:${extra.address().port}`;
   }
   const alice = client(); const bob = client();
   let aliceId; let bobId;
@@ -83,6 +105,18 @@ test('PostgreSQL application and migration integration', { skip: !process.env.TE
     bobId = (await bob.request('/auth/me')).body.user.id;
     const records = await pool.query('select token_hash from sessions');
     assert(records.rows.every((row) => /^[a-f0-9]{64}$/.test(row.token_hash)));
+  });
+
+  await t.test('pre-login and cross-user CSRF tokens cannot mutate an authenticated account', async () => {
+    const anonymous = client();
+    await anonymous.request('/auth/csrf');
+    for (const csrfToken of [anonymous.cookies.get('cyferion_csrf'), bob.cookies.get('cyferion_csrf')]) {
+      const replay = client();
+      replay.cookies.set('cyferion_session', alice.cookies.get('cyferion_session'));
+      replay.cookies.set('cyferion_csrf', csrfToken);
+      assert.equal((await replay.request('/account/profile', { method: 'PATCH', body: { name: 'Rejected replay' } })).status, 403);
+    }
+    assert.equal((await alice.request('/account/profile')).body.profile.name, 'Test User');
   });
 
   await t.test('profiles/settings remain scoped to authenticated ownership', async () => {
@@ -173,6 +207,79 @@ test('PostgreSQL application and migration integration', { skip: !process.env.TE
     assert.equal((await pool.query('select count(*)::int as count from sessions where user_id = $1', [racingId])).rows[0].count, 0);
   });
 
+  await t.test('password changes reject sessions revoked while waiting for the account lock', async (caseT) => {
+    let reachedLock;
+    const waiting = new Promise((resolve) => { reachedLock = resolve; });
+    const trackedPool = {
+      query: (...args) => pool.query(...args),
+      connect: async () => {
+        const connection = await pool.connect();
+        return {
+          query: (sql, ...args) => {
+            if (sql.startsWith('select password_hash from users')) reachedLock();
+            return connection.query(sql, ...args);
+          },
+          release: () => connection.release(),
+        };
+      },
+    };
+    const targetBase = await extraServer(caseT, trackedPool);
+    const { browser, userId } = await fixture(password, targetBase);
+    const blocker = await pool.connect();
+    let timeout;
+    try {
+      await blocker.query('begin');
+      await blocker.query('select id from users where id = $1 for update', [userId]);
+      const pending = browser.request('/account/password', { method: 'PATCH', body: { currentPassword: password, newPassword: 'Rejected-password123' } });
+      await Promise.race([waiting, new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Password request did not reach lock')), 5000); })]);
+      clearTimeout(timeout);
+      await pool.query('delete from sessions where user_id = $1', [userId]);
+      await blocker.query('commit');
+      const response = await pending;
+      assert.equal(response.status, 401);
+      assert.equal(response.body.error, 'invalid_token');
+      const record = (await pool.query('select password_hash from users where id = $1', [userId])).rows[0];
+      assert(await bcrypt.compare(password, record.password_hash));
+    } finally {
+      clearTimeout(timeout);
+      await blocker.query('rollback');
+      blocker.release();
+    }
+  });
+
+  await t.test('password changes enforce UTF-8 byte limits on both old and new credentials', async () => {
+    const boundary = 'a'.repeat(72);
+    const { browser, userId } = await fixture(boundary);
+    const oldTooLong = await browser.request('/account/password', { method: 'PATCH', body: { currentPassword: `${boundary}ignored-suffix`, newPassword: 'Must-not-be-set123' } });
+    assert.equal(oldTooLong.status, 400);
+    assert.equal(oldTooLong.body.error, 'password_too_long');
+    const newTooLong = await browser.request('/account/password', { method: 'PATCH', body: { currentPassword: boundary, newPassword: '😀'.repeat(19) } });
+    assert.equal(newTooLong.status, 400);
+    assert.equal(newTooLong.body.error, 'password_too_long');
+    const record = (await pool.query('select password_hash from users where id = $1', [userId])).rows[0];
+    assert(await bcrypt.compare(boundary, record.password_hash));
+  });
+
+  await t.test('password-guess throttling follows the account across different client IPs', async (caseT) => {
+    const targetBase = await extraServer(caseT, pool, { ...config, trustProxy: ['loopback'] });
+    const { browser, userId } = await fixture(password, targetBase);
+    for (let index = 1; index <= 10; index++) {
+      const response = await browser.request('/account/password', {
+        method: 'PATCH', headers: { 'X-Forwarded-For': `192.0.2.${index}` },
+        body: { currentPassword: 'Wrong-password123', newPassword: 'Must-not-be-set123' },
+      });
+      assert.equal(response.status, 403);
+    }
+    const blocked = await browser.request('/account/password', {
+      method: 'PATCH', headers: { 'X-Forwarded-For': '192.0.2.11' },
+      body: { currentPassword: password, newPassword: 'Must-not-be-set123' },
+    });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.error, 'account_locked');
+    const record = (await pool.query('select password_hash from users where id = $1', [userId])).rows[0];
+    assert(await bcrypt.compare(password, record.password_hash));
+  });
+
   await t.test('failed-login counters persist and lock an account after six attempts', async () => {
     const browser = client();
     await browser.request('/auth/csrf');
@@ -183,6 +290,17 @@ test('PostgreSQL application and migration integration', { skip: !process.env.TE
     const record = (await pool.query('select failed_logins, locked_until from users where id = $1', ['legacy-user'])).rows[0];
     assert.equal(record.failed_logins, 6);
     assert(new Date(record.locked_until).getTime() > Date.now());
+  });
+
+  await t.test('an expired login lockout grants a fresh attempt window', async () => {
+    await pool.query("update users set locked_until = now() - interval '1 second' where id = $1", ['legacy-user']);
+    const browser = client();
+    await browser.request('/auth/csrf');
+    assert.equal((await browser.request('/auth/login', { method: 'POST', body: { email: 'legacy@example.test', password: 'Wrong-password123' } })).status, 401);
+    const record = (await pool.query('select failed_logins, locked_until from users where id = $1', ['legacy-user'])).rows[0];
+    assert.equal(record.failed_logins, 1);
+    assert.equal(record.locked_until, null);
+    assert.equal((await browser.request('/auth/login', { method: 'POST', body: { email: 'legacy@example.test', password: 'Legacy-password123' } })).status, 200);
   });
 
   await t.test('failed migrations roll back completely and modified migration history is rejected', async () => {

@@ -1,5 +1,6 @@
 import { apiFetch } from './api'
 import { getCsrfToken } from './auth'
+import { notifyOtherTabs } from './sessionEvents'
 
 export async function fetchProfile() {
   const res = await apiFetch('/account/profile', { method: 'GET' })
@@ -31,6 +32,7 @@ export async function changePassword({ currentPassword, newPassword }) {
   let json = null
   try { json = await res.json() } catch { /* ignore */ }
   if (!res.ok) throw new Error((json && json.error) ? String(json.error) : 'change_failed')
+  notifyOtherTabs('invalidated')
   return json
 }
 
