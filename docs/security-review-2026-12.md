@@ -66,5 +66,5 @@
 | python | 65 | {'HIGH': 26, 'MEDIUM': 27, 'LOW': 12} |
 | traefik | 37 | {'HIGH': 7, 'MEDIUM': 12, 'LOW': 10, 'UNKNOWN': 8} |
 
-- GitHub code scanning is disabled according to its API. Dependabot/secret-scanning alert reads returned 403, so their alert counts are unknown. All 13 old dependency PRs are superseded by main; none was merged or closed.
+- GitHub code scanning is disabled according to its API. Dependabot/secret-scanning alert API reads returned 403. The subsequent Git push reported 16 default-branch dependency vulnerabilities (1 critical, 6 high, 8 moderate, 1 low); alert-level details remain inaccessible. These counts describe main, before this security branch is merged. Secret-scanning alert counts remain unknown. All 13 old dependency PRs are superseded by main; none was merged or closed.
 - Scheduled dependency/image scanning and automated update configuration remain follow-up work. No service was deployed or production secret changed.
