@@ -12,7 +12,8 @@ from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
-from websockets.asyncio.server import serve
+from websockets.asyncio.connection import Connection
+from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import MultipleValuesError
 from websockets.exceptions import ConnectionClosed
 
@@ -26,6 +27,13 @@ TICKET_ISSUER = "cyferion-api"
 def normalize_origin(value):
     """Accept a browser origin rather than a URL with credentials, query, or path."""
     try:
+        # urlsplit removes tabs/newlines before parsing. Reject them instead of
+        # silently turning an invalid configuration/header into an allowed origin.
+        if not isinstance(value, str) or any(
+            character.isspace() or ord(character) < 32 or ord(character) == 127
+            for character in value
+        ):
+            raise ValueError("Invalid origin characters")
         parsed = urlsplit(value)
         if (
             parsed.scheme not in {"http", "https"}
@@ -35,6 +43,8 @@ def normalize_origin(value):
             or parsed.path not in {"", "/"}
             or parsed.query
             or parsed.fragment
+            or "?" in value
+            or "#" in value
         ):
             raise ValueError("FRONTEND_ORIGINS must contain HTTP(S) origins")
         default_port = 443 if parsed.scheme == "https" else 80
@@ -52,10 +62,12 @@ class Config:
     host: str = "0.0.0.0"
     port: int = 6789
     max_clients: int = 100
+    max_pending_handshakes: int = 20
     max_connections_per_user: int = 3
     connections_per_minute: int = 10
     messages_per_minute: int = 30
     max_connection_seconds: int = 3_600
+    send_timeout_seconds: float = 3
 
     @classmethod
     def from_env(cls, environ=None):
@@ -97,6 +109,7 @@ class ChatServer:
         self.used_tickets = {}
         self.connection_attempts = {}
         self.message_times = {}
+        self.connections = set()
 
     def _prune(self):
         now = time.time()
@@ -127,6 +140,8 @@ class ChatServer:
         try:
             parsed = urlsplit(request.path)
         except ValueError:
+            return connection.respond(HTTPStatus.BAD_REQUEST, "Invalid request\n")
+        if parsed.scheme or parsed.netloc or parsed.fragment or not request.path.startswith("/"):
             return connection.respond(HTTPStatus.BAD_REQUEST, "Invalid request\n")
         if parsed.path == "/health" and not parsed.query:
             return connection.respond(HTTPStatus.OK, "ok\n")
@@ -164,7 +179,7 @@ class ChatServer:
                 or not 0 < claims["exp"] - claims["iat"] <= 90
             ):
                 raise ValueError("invalid claims")
-        except (jwt.InvalidTokenError, ValueError, KeyError, TypeError):
+        except (jwt.InvalidTokenError, ValueError, KeyError, TypeError, OverflowError):
             return connection.respond(HTTPStatus.UNAUTHORIZED, "Invalid chat ticket\n")
 
         self._prune()
@@ -181,12 +196,18 @@ class ChatServer:
         connection.chat_user_id = claims["sub"]
         return None
 
-    @staticmethod
-    async def send_safe(socket, payload):
+    async def send_safe(self, socket, payload):
         try:
-            await asyncio.wait_for(socket.send(json.dumps(payload)), timeout=3)
+            await asyncio.wait_for(
+                socket.send(json.dumps(payload)), timeout=self.config.send_timeout_seconds
+            )
             return True
-        except (ConnectionClosed, TimeoutError):
+        except TimeoutError:
+            # Cancelling send alone can leave a backpressured connection alive,
+            # slowing every future room broadcast. Release its socket immediately.
+            socket.transport.abort()
+            return False
+        except ConnectionClosed:
             return False
 
     async def broadcast(self, payload, exclude_id=None):
@@ -254,6 +275,28 @@ class ChatServer:
             await self.broadcast({"type": "peer-leave", "id": client_id})
 
     def serve(self, host=None, port=None):
+        chat = self
+
+        class BoundedConnection(ServerConnection):
+            def connection_made(self, transport):
+                # This runs before the HTTP/WebSocket handshake. Authenticated
+                # client limits alone don't bound idle unauthenticated sockets.
+                admitted = len(chat.connections) < (
+                    chat.config.max_clients + chat.config.max_pending_handshakes
+                )
+                if not admitted:
+                    # Initialize transport state for connection_lost, without
+                    # starting an HTTP handshake task for an over-limit socket.
+                    Connection.connection_made(self, transport)
+                    transport.abort()
+                    return
+                chat.connections.add(self)
+                super().connection_made(transport)
+
+            def connection_lost(self, exc):
+                chat.connections.discard(self)
+                super().connection_lost(exc)
+
         return serve(
             self.handle,
             self.config.host if host is None else host,
@@ -267,6 +310,8 @@ class ChatServer:
             close_timeout=2,
             server_header=None,
             logger=LOGGER,
+            create_connection=BoundedConnection,
+            backlog=self.config.max_clients,
         )
 
 

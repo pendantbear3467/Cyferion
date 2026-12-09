@@ -10,11 +10,16 @@ export function apiUrl(path) {
 }
 
 export async function apiFetch(path, init) {
-  return fetch(apiUrl(path), {
+  const response = await fetch(apiUrl(path), {
     credentials: 'include',
     ...init,
     headers: {
       ...(init && init.headers ? init.headers : {}),
     },
   })
+  if (response.status === 401 && !['/auth/login', '/auth/signup', '/auth/me'].includes(path)) {
+    invalidateCurrentSession()
+  }
+  return response
 }
+import { invalidateCurrentSession } from './sessionEvents'

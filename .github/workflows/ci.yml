@@ -56,7 +56,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm ci --prefix Cyferion.tech/services/BACKEND-JS --ignore-scripts --no-audit --no-fund
           npm ci --prefix Cyferion.tech/services/frontend-react --ignore-scripts --no-audit --no-fund
-          python -m pip install --only-binary=:all: -r Cyferion.tech/Python-servers/chat-room-py/requirements.txt
+          python -m pip install --require-hashes --only-binary=:all: -r Cyferion.tech/Python-servers/chat-room-py/requirements.txt
       - name: Lint, regression tests, syntax, and frontend build
         run: bash scripts/check.sh
 

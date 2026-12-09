@@ -56,7 +56,11 @@ class ConfigurationTests(unittest.TestCase):
         }).origins, (ORIGIN,))
 
     def test_origins_reject_credentials_paths_and_invalid_ports(self):
-        for origin in ("https://user:password@example.test", "https://example.test/path", "https://example.test:bad"):
+        for origin in (
+            "https://user:password@example.test", "https://example.test/path",
+            "https://example.test:bad", "https://exa\tmple.test", "https://exa\nmple.test",
+            "https://example.test?", "https://example.test#", "https://example.\x7ftest",
+        ):
             with self.subTest(origin=origin), self.assertRaises(ValueError):
                 Config.from_env({"JWT_SECRET": SECRET, "FRONTEND_ORIGINS": origin})
 
@@ -88,6 +92,7 @@ class ChatIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.server.close()
         await self.server.wait_closed()
         self.assertEqual(self.chat.clients, {})
+        self.assertEqual(self.chat.connections, set())
 
     def connection(self, ticket=None, origin=ORIGIN, path="/chat/ws"):
         query = f"?ticket={ticket}" if ticket is not None else ""
@@ -119,6 +124,7 @@ class ChatIntegrationTests(unittest.IsolatedAsyncioTestCase):
             make_ticket(aud="another-service"), make_ticket(iss="another-issuer"),
             make_ticket(sub=""), make_ticket(exp=int(time.time()) + 600),
             make_ticket(jti=""), make_ticket(iat=int(time.time()) + 60),
+            make_ticket(iat=float("inf")), make_ticket(exp=float("inf")),
             jwt.encode({"sub": "user-one", "exp": int(time.time()) + 60}, SECRET, algorithm="HS256"),
             jwt.encode({"sub": "user-one"}, "wrong-test-signing-value-" * 3, algorithm="HS256"),
         ]
@@ -143,6 +149,17 @@ class ChatIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.assert_rejected(make_ticket(), status=404, path="/other")
         ticket = make_ticket()
         await self.assert_rejected(f"{ticket}&ticket={ticket}")
+
+    async def test_absolute_and_fragment_request_targets_are_rejected(self):
+        for target in ("http://example.test/health", "/health#fragment"):
+            with self.subTest(target=target):
+                reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
+                writer.write(f"GET {target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode())
+                await writer.drain()
+                response = await asyncio.wait_for(reader.read(), timeout=2)
+                writer.close()
+                await writer.wait_closed()
+                self.assertTrue(response.startswith(b"HTTP/1.1 400"))
 
     async def test_ticket_is_single_use(self):
         ticket = make_ticket()
@@ -240,6 +257,29 @@ class ChatIntegrationTests(unittest.IsolatedAsyncioTestCase):
             await self.receive(socket)
         await self.assert_rejected(make_ticket(), status=429)
 
+    async def test_idle_unauthenticated_sockets_are_bounded_and_capacity_recovers(self):
+        self.chat.config = replace(self.chat.config, max_clients=1, max_pending_handshakes=1)
+        writers = []
+        try:
+            for _ in range(2):
+                _, writer = await asyncio.open_connection("127.0.0.1", self.port)
+                writers.append(writer)
+            self.assertEqual(len(self.chat.connections), 2)
+            reader, rejected = await asyncio.open_connection("127.0.0.1", self.port)
+            self.assertEqual(await asyncio.wait_for(reader.read(), timeout=2), b"")
+            rejected.close()
+            await rejected.wait_closed()
+            self.assertEqual(len(self.chat.connections), 2)
+        finally:
+            for writer in writers:
+                writer.close()
+                await writer.wait_closed()
+        async with asyncio.timeout(2):
+            while self.chat.connections:
+                await asyncio.sleep(0)
+        async with self.connection(make_ticket()) as socket:
+            self.assertEqual((await self.receive(socket))["type"], "welcome")
+
     async def test_frame_limit_is_enforced(self):
         async with self.connection(make_ticket()) as socket:
             await self.receive(socket)
@@ -255,6 +295,27 @@ class ChatIntegrationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ConnectionClosedError) as caught:
                 await asyncio.wait_for(socket.recv(), timeout=2)
             self.assertEqual(caught.exception.rcvd.code, 1008)
+
+
+class SlowReceiverTests(unittest.IsolatedAsyncioTestCase):
+    async def test_send_timeout_evicts_transport_instead_of_retaining_slow_receiver(self):
+        chat = ChatServer(Config(SECRET, (ORIGIN,), send_timeout_seconds=0.01))
+
+        class Transport:
+            aborted = False
+
+            def abort(self):
+                self.aborted = True
+
+        class SlowSocket:
+            transport = Transport()
+
+            async def send(self, _message):
+                await asyncio.Future()
+
+        socket = SlowSocket()
+        self.assertFalse(await asyncio.wait_for(chat.send_safe(socket, {"type": "chat"}), timeout=1))
+        self.assertTrue(socket.transport.aborted)
 
 
 if __name__ == "__main__":
