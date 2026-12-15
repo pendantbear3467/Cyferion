@@ -14,7 +14,8 @@ class TerraTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         env = patch.dict(os.environ, {"TERRA_TOKEN": "t"*40,
             "TERRA_DB": self.temp.name + "/terra.db", "TERRA_SERVICES": "{}",
-            "TERRA_INTERVAL": "3600", "TERRA_OLLAMA_URL": "", "TERRA_MODEL": ""})
+            "TERRA_INTERVAL": "3600", "TERRA_OLLAMA_URL": "", "TERRA_MODEL": "",
+            "TERRA_REPOSITORY_ROOTS": "[]"})
         env.start()
         self.addCleanup(env.stop)
         # Disable the concurrent sampler for deterministic API tests.
@@ -33,6 +34,10 @@ class TerraTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/status").status_code, 401)
         self.assertEqual(self.client.get("/api/tasks", headers={"Authorization":"Bearer invalid"}).status_code, 401)
         self.assertEqual(self.client.get("/api/tasks", headers=self.auth).status_code, 200)
+        info = self.client.get("/api/info", headers=self.auth)
+        self.assertEqual(info.status_code, 200)
+        self.assertEqual(info.json()["version"], "0.3.3")
+        self.assertIn("failed", info.json()["task_states"])
 
     def test_task_lifecycle(self):
         created = self.client.post("/api/tasks", headers=self.auth, json={"title":"Review backups"})
@@ -53,6 +58,16 @@ class TerraTests(unittest.TestCase):
         for url in ("file:///etc/passwd", "https://user:pass@example.com", "http://"):
             with self.assertRaises(ValueError):
                 endpoint(url)
+
+    def test_repository_scope_without_roots(self):
+        self.assertEqual(self.client.get("/api/repositories").status_code, 401)
+        self.assertEqual(self.client.get("/api/repositories", headers=self.auth).json(), [])
+        response = self.client.post(
+            "/api/repositories",
+            headers=self.auth,
+            json={"path": "/tmp/not-approved"},
+        )
+        self.assertEqual(response.status_code, 503)
 
     def test_monitor_and_history(self):
         with patch("app.probe", return_value={"status":"up"}):

@@ -1,4 +1,4 @@
-# Terra v0.2 infrastructure guide
+# Terra infrastructure guide
 
 ## Topology
 

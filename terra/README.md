@@ -1,4 +1,4 @@
-# Terra v0.2 — personal operations assistant
+# Terra v0.3.3 — personal operations assistant
 
 Independent, local-first service for monitoring assigned programs, tracking tasks, and communicating via a phone-friendly web app and optional Discord bot. This is new source, not a recovery of the old PyCharm project. Cyferion website integration remains disabled.
 
@@ -56,3 +56,7 @@ See [infrastructure setup](docs/infrastructure.md) for Windows/Linux agents, NAS
 4. Self-improvement only through isolated branches, tests and draft PRs. Owner approval before merge/deployment; no autonomous permission escalation or deletion.
 5. Native desktop/mobile UI, voice opt-in, browsing and knowledge retrieval with source and permission boundaries.
 6. Separate Cyferion chatbot adapter using existing authentication and ownership checks, after security review.
+
+## v0.3.3 repository metadata
+
+Set `TERRA_REPOSITORY_ROOTS` to a JSON array of explicitly approved local Git checkout roots, for example `["/srv/repos"]`. Registering a repository is allowed only beneath those roots. Repository operations use read-only `git` metadata commands and do not browse arbitrary filesystem paths or execute repository scripts. Analysis currently records commit and working-tree metadata; findings and CI/GitHub integrations require a later implementation when the underlying providers are available.

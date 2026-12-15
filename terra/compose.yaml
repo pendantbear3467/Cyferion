@@ -11,6 +11,7 @@ services:
       - TERRA_SERVICES
       - TERRA_MODEL
       - TERRA_OLLAMA_URL
+      - TERRA_REPOSITORY_ROOTS
     volumes:
       - terra_data:/data
     cap_drop: [ALL]

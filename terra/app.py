@@ -19,10 +19,23 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from devices import install_device_routes, configure_devices, init_devices, sweep_devices
+from repositories import configure_repositories, init_repositories, install_repository_routes
 
 LOG = logging.getLogger("terra")
 ROOT = Path(__file__).resolve().parent
-STATES = ("pending", "in_progress", "done")
+STATES = (
+    "pending",
+    "queued",
+    "running",
+    "in_progress",
+    "waiting_approval",
+    "retry_scheduled",
+    "completed",
+    "done",
+    "failed",
+    "cancelled",
+)
+APP_VERSION = "0.3.3"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -65,7 +78,7 @@ def init_db(app):
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS tasks(
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ('pending','in_progress','done')),
+            status TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS observations(
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, payload TEXT NOT NULL);
@@ -73,6 +86,19 @@ def init_db(app):
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL,
             service TEXT NOT NULL, status TEXT NOT NULL);
         """)
+        task_columns = {row["name"] for row in conn.execute("PRAGMA table_info(tasks)")}
+        additions = {
+            "task_type": "TEXT NOT NULL DEFAULT 'human'",
+            "priority": "TEXT NOT NULL DEFAULT 'normal'",
+            "progress": "INTEGER NOT NULL DEFAULT 0",
+            "failure_reason": "TEXT",
+            "retry_at": "REAL",
+            "resource_type": "TEXT",
+            "resource_id": "TEXT",
+        }
+        for name, definition in additions.items():
+            if name not in task_columns:
+                conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
 
 
 def probe(url):
@@ -145,6 +171,8 @@ async def lifespan(app):
     init_db(app)
     configure_devices(app)
     init_devices(app, db)
+    configure_repositories(app)
+    init_repositories(app, db)
     task = asyncio.create_task(monitor(app))
     device_task = asyncio.create_task(device_watch(app))
     try:
@@ -158,7 +186,7 @@ async def lifespan(app):
             await device_task
 
 
-app = FastAPI(title="Terra", version="0.2.0", lifespan=lifespan,
+app = FastAPI(title="Terra", version=APP_VERSION, lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -170,10 +198,20 @@ def authorize(authorization: str = Header(default="")):
 
 class TaskInput(BaseModel):
     title: str = Field(min_length=1, max_length=500)
+    task_type: Literal["human", "background"] = "human"
+    priority: Literal["low", "normal", "high", "critical"] = "normal"
+    resource_type: str | None = Field(default=None, max_length=100)
+    resource_id: str | None = Field(default=None, max_length=100)
 
 
 class TaskStatus(BaseModel):
-    status: Literal["pending", "in_progress", "done"]
+    status: Literal[
+        "pending", "queued", "running", "in_progress", "waiting_approval",
+        "retry_scheduled", "completed", "done", "failed", "cancelled",
+    ]
+    progress: int | None = Field(default=None, ge=0, le=100)
+    failure_reason: str | None = Field(default=None, max_length=2000)
+    retry_at: float | None = Field(default=None, ge=0)
 
 
 class ChatInput(BaseModel):
@@ -206,7 +244,17 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/api/info", dependencies=[Depends(authorize)])
+def info():
+    return {
+        "name": "Terra",
+        "version": APP_VERSION,
+        "ai_configured": bool(app.state.ollama and app.state.model),
+        "task_states": list(STATES),
+    }
 
 
 @app.get("/api/status", dependencies=[Depends(authorize)])
@@ -214,7 +262,9 @@ def status():
     with db(app) as conn:
         row = conn.execute("SELECT payload FROM observations ORDER BY id DESC LIMIT 1").fetchone()
     return {"sample": json.loads(row["payload"]) if row else None,
-            "interval_seconds": app.state.interval, "ai_configured": bool(app.state.ollama and app.state.model)}
+            "interval_seconds": app.state.interval,
+            "ai_configured": bool(app.state.ollama and app.state.model),
+            "version": APP_VERSION}
 
 
 @app.get("/api/history", dependencies=[Depends(authorize)])
@@ -249,15 +299,30 @@ def add_task(payload: TaskInput):
         raise HTTPException(422, "Task cannot be empty")
     now = time.time()
     with db(app) as conn:
-        cursor = conn.execute("INSERT INTO tasks(title,status,created,updated) VALUES(?,?,?,?)",
-                              (title, "pending", now, now))
+        cursor = conn.execute(
+            """INSERT INTO tasks(title,status,created,updated,task_type,priority,
+               resource_type,resource_id) VALUES(?,?,?,?,?,?,?,?)""",
+            (title, "pending", now, now, payload.task_type, payload.priority,
+             payload.resource_type, payload.resource_id),
+        )
         return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (cursor.lastrowid,)).fetchone())
 
 
 @app.patch("/api/tasks/{task_id}", dependencies=[Depends(authorize)])
 def change_task(task_id: int, payload: TaskStatus):
+    if payload.status in ("completed", "done", "cancelled", "failed") and payload.progress is None:
+        progress = 100 if payload.status in ("completed", "done") else None
+    else:
+        progress = payload.progress
     with db(app) as conn:
-        cursor = conn.execute("UPDATE tasks SET status=?,updated=? WHERE id=?", (payload.status, time.time(), task_id))
+        cursor = conn.execute(
+            """UPDATE tasks SET status=?,updated=?,
+               progress=COALESCE(?,progress),
+               failure_reason=?,
+               retry_at=? WHERE id=?""",
+            (payload.status, time.time(), progress, payload.failure_reason,
+             payload.retry_at, task_id),
+        )
         if not cursor.rowcount:
             raise HTTPException(404, "Unknown task")
         return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
@@ -293,3 +358,4 @@ async def chat(payload: ChatInput):
 
 
 install_device_routes(app, db, authorize)
+install_repository_routes(app, db, authorize)

@@ -1,98 +1,117 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Terra | Operations</title>
-<style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101820;color:#e5edf2}
-body{max-width:860px;margin:auto;padding:24px 16px}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px}
-h1{font-size:2rem;margin:0;letter-spacing:.08em;color:#7edfc8}
-h2{font-size:1.15rem;margin-top:0} p{line-height:1.5}
-section{background:#192731;border:1px solid #344854;border-radius:12px;padding:16px;margin:16px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
-.metric{padding:12px;background:#111d25;border-radius:8px}
-.metric strong{display:block;font-size:1.7rem;margin:6px 0}
-small,.muted{color:#aabdc8}
-input,textarea,select,button{font:inherit;padding:10px;border-radius:7px;border:1px solid #526975;background:#111d25;color:inherit;max-width:100%;box-sizing:border-box}
-button{background:#2e7268;cursor:pointer}button:disabled{opacity:.5;cursor:default}
-form{display:flex;gap:8px;flex-wrap:wrap}input,textarea{flex:1;min-width:120px}
-textarea{width:100%;resize:vertical}li{margin:8px 0;overflow-wrap:anywhere}
-.task{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;flex-wrap:wrap}
-.task span{flex:1;min-width:120px;overflow-wrap:anywhere}
-#reply{white-space:pre-wrap;overflow-wrap:anywhere}
-[hidden]{display:none!important}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terra Operations</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1117;--panel:#111a22;--panel2:#16232d;--line:#29404d;--text:#edf5f7;--muted:#9fb3bd;--accent:#78d7c2;--accent2:#57a8e9;--warn:#f3be67;--bad:#f08a8a;--good:#78d7a7}
+    :root[data-theme="light"]{color-scheme:light;--bg:#edf3f5;--panel:#fff;--panel2:#f5f8fa;--line:#ccd8df;--text:#17242c;--muted:#607680;--accent:#147d68;--accent2:#276fa8;--warn:#8a5b12;--bad:#a63d3d;--good:#28784e}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+    button,input,textarea,select{font:inherit}button,input,textarea,select{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+    button{padding:.65rem .85rem;cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}
+    input,textarea,select{padding:.7rem;min-width:0}textarea{resize:vertical}a{color:var(--accent)}
+    .shell{min-height:100vh;display:grid;grid-template-columns:232px minmax(0,1fr)}
+    .sidebar{position:sticky;top:0;height:100vh;padding:18px 14px;border-right:1px solid var(--line);background:var(--panel)}
+    .brand{display:flex;align-items:center;gap:10px;margin:2px 8px 22px}.brand-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--accent);color:#09201a;font-weight:800}.brand strong{display:block}.brand small{color:var(--muted)}
+    nav{display:grid;gap:4px}nav button{display:flex;width:100%;border:0;background:transparent;text-align:left;color:var(--muted);padding:.72rem .75rem}nav button.active{background:var(--panel2);color:var(--text);box-shadow:inset 3px 0 var(--accent)}
+    .sidebar-bottom{position:absolute;bottom:16px;left:14px;right:14px}.sidebar-bottom button{width:100%}
+    main{min-width:0;padding:24px clamp(16px,3vw,38px) 48px}.topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}.topbar h1{margin:0;font-size:clamp(1.35rem,3vw,2rem)}.topbar p{margin:4px 0 0;color:var(--muted)}
+    .status-chip{border:1px solid var(--line);border-radius:999px;padding:.35rem .7rem;color:var(--muted);white-space:nowrap}
+    .workspace[hidden]{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px}.card h2,.card h3{margin:0 0 10px}.metric strong{display:block;font-size:1.7rem;margin-top:4px}.muted{color:var(--muted)}.stack{display:grid;gap:12px;margin-top:12px}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .table-wrap{overflow-x:auto}.table-wrap table{width:100%;border-collapse:collapse}.table-wrap th,.table-wrap td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}.table-wrap th{color:var(--muted);font-size:.82rem}
+    .badge{display:inline-block;padding:.15rem .45rem;border:1px solid var(--line);border-radius:999px;font-size:.78rem}.badge.up,.badge.online,.badge.done,.badge.completed{color:var(--good)}.badge.down,.badge.offline,.badge.failed{color:var(--bad)}.badge.pending,.badge.queued,.badge.waiting_approval,.badge.retry_scheduled{color:var(--warn)}
+    form.inline{display:flex;gap:8px}form.inline input{flex:1}ul.clean{list-style:none;margin:0;padding:0}ul.clean li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#notice{min-height:22px;margin:8px 0;color:var(--accent)}
+    #login{max-width:430px;margin:15vh auto}.login-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}#loginForm{display:grid;gap:10px}
+    #reply{white-space:pre-wrap;overflow-wrap:anywhere;min-height:60px}
+    @media(max-width:780px){.shell{display:block}.sidebar{position:sticky;z-index:5;height:auto;display:flex;align-items:center;gap:8px;overflow-x:auto;padding:8px 10px}.brand{margin:0 8px 0 0}.brand small,.brand strong:not(:first-of-type),.sidebar-bottom{display:none}.sidebar nav{display:flex}.sidebar nav button{width:auto;white-space:nowrap}.sidebar nav button.active{box-shadow:inset 0 -3px var(--accent)}main{padding:18px 12px 40px}.topbar{align-items:center}.status-chip{display:none}form.inline{flex-direction:column}}
+  </style>
 </head>
 <body>
-<header><div><h1>TERRA</h1><small>Personal operations assistant · v0.2</small></div><button id="logout" hidden>Disconnect</button></header>
-<section id="login"><h2>Connect to Terra</h2><form id="loginForm"><input id="token" type="password" autocomplete="off" placeholder="Operator API token" aria-label="Operator API token" required><button>Connect</button></form><p class="muted">Use only on a trusted private connection. No token is stored in your browser.</p></section>
-<p id="notice" role="status" aria-live="polite"></p>
-<main id="main" hidden>
-<section><h2>System telemetry</h2><p id="stamp" class="muted">Waiting for first sample…</p><div class="grid">
-<div class="metric">CPU<strong id="cpu">—</strong></div>
-<div class="metric">RAM<strong id="ram">—</strong></div>
-<div class="metric">Disk<strong id="disk">—</strong></div></div>
-<p class="muted">Metrics are from Terra's runtime environment.</p></section>
-<section><h2>Monitored services</h2><ul id="services"></ul><h3>Recent status changes</h3><ul id="events"></ul></section>
-<section><h2>Connected devices</h2><p class="muted">Signed, read-only agent telemetry. Offline means no recent heartbeat, not necessarily a powered-off machine.</p><ul id="devices"></ul></section>
-<section><h2>Assigned tasks</h2><form id="taskForm"><input id="task" maxlength="500" placeholder="What should Terra track?" aria-label="Task description" required><button>Add task</button></form><div id="tasks"></div></section>
-<section><h2>Ask Terra</h2><p id="aiState" class="muted"></p><form id="chatForm"><textarea id="message" maxlength="4000" rows="3" placeholder="Ask the configured local model" aria-label="Message" required></textarea><button id="send">Send</button></form><p id="reply" aria-live="polite"></p></section>
-</main>
-<script>
-"use strict";
-const $ = id => document.getElementById(id);
-let token = "", generation = 0, refreshing = false;
-function notice(message){ $("notice").textContent = message; }
-function disconnect(){ generation++; token=""; $("token").value=""; $("main").hidden=true; $("login").hidden=false; $("logout").hidden=true; $("reply").textContent=""; $("message").value=""; $("task").value=""; for(const id of ["tasks","services","events","devices"]) $(id).replaceChildren(); for(const id of ["cpu","ram","disk"]) $(id).textContent="—"; }
-async function api(path, method="GET", data){
- const current = generation;
- const response = await fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data===undefined?undefined:JSON.stringify(data),cache:"no-store"});
- if(current!==generation) throw new Error("Session changed");
- if(response.status===401){disconnect();throw new Error("Invalid or expired token");}
- if(!response.ok) throw new Error("Request failed ("+response.status+")");
- return response.json();
-}
-function list(id,values){const parent=$(id);parent.replaceChildren();for(const value of values){const li=document.createElement("li");li.textContent=value;parent.append(li);}}
-function renderTasks(tasks){
- const root=$("tasks");root.replaceChildren();
- for(const task of tasks){
-  const line=document.createElement("div");line.className="task";
-  const name=document.createElement("span");name.textContent="#"+task.id+" "+task.title;
-  const select=document.createElement("select");select.setAttribute("aria-label","Status for task "+task.id);
-  for(const state of ["pending","in_progress","done"]){const option=document.createElement("option");option.value=state;option.textContent=state.replace("_"," ");select.append(option);}
-  select.value=task.status;
-  select.addEventListener("change",async()=>{select.disabled=true;try{await api("/api/tasks/"+task.id,"PATCH",{status:select.value});notice("Task updated");}catch(e){notice(e.message);select.value=task.status;}finally{select.disabled=false;}});
-  line.append(name,select);root.append(line);
- }
- if(!tasks.length)root.textContent="No tasks assigned.";
-}
-async function refresh(){
- if(!token||refreshing)return;
- refreshing=true;const current=generation;
- try{
-  const [status,tasks,latest,devices]=await Promise.all([api("/api/status"),api("/api/tasks"),api("/api/events/latest"),api("/api/devices")]);
-  const recent=await api("/api/events?after="+Math.max(0,latest.id-10));
-  if(current!==generation)return;
-  const s=status.sample;
-  for(const [id,key] of [["cpu","cpu_percent"],["ram","ram_percent"],["disk","disk_percent"]])$(id).textContent=s?s[key]+"%":"—";
-  $("stamp").textContent=s?"Last sample: "+new Date(s.ts*1000).toLocaleString():"Waiting for first sample…";
-  const services=s?Object.entries(s.services).map(([n,v])=>n+" — "+v.status+(v.http?" (HTTP "+v.http+")":"")):[];
-  list("services",services.length?services:["No service samples yet."]);
-  list("events",recent.length?recent.reverse().map(e=>new Date(e.ts*1000).toLocaleString()+" · "+e.service+" → "+e.status):["No changes recorded."]);
-  list("devices",devices.length?devices.map(d=>d.id+" — "+d.status+(d.sample?" · "+d.sample.platform+" · CPU "+d.sample.cpu_percent+"% · RAM "+d.sample.ram_percent+"% · Disk "+d.sample.disk_percent+"% · Last seen "+new Date(d.last_seen*1000).toLocaleString()+" · "+Object.entries(d.sample.processes).map(([k,v])=>k+": "+v).join(", "):"")):["No devices enrolled."]);
-  if(!document.activeElement?.matches("#tasks select"))renderTasks(tasks);
-  $("aiState").textContent=status.ai_configured?"Local model configured; no action tools.":"Local model not configured.";
-  $("send").disabled=!status.ai_configured||sending;
- }catch(e){if(current===generation)notice(e.message);}
- finally{refreshing=false;}
-}
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();generation++;const current=generation;token=$("token").value;$("token").value="";try{await api("/api/status");if(current!==generation)return;$("main").hidden=false;$("login").hidden=true;$("logout").hidden=false;notice("Connected");await refresh();}catch(e){if(current===generation)disconnect();notice(e.message);}});
-$("logout").addEventListener("click",()=>{disconnect();notice("Disconnected");});
-$("taskForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/tasks","POST",{title:$("task").value});$("task").value="";notice("Task added");await refresh();}catch(e){notice(e.message);}});
-let sending=false;
-$("chatForm").addEventListener("submit",async e=>{e.preventDefault();if(sending)return;sending=true;const current=generation;$("send").disabled=true;$("reply").textContent="Waiting for local model…";try{const result=await api("/api/chat","POST",{message:$("message").value});if(current===generation)$("reply").textContent=result.reply;}catch(e){if(current===generation)$("reply").textContent=e.message;}finally{sending=false;if(current===generation)$("send").disabled=false;}});
-setInterval(refresh,10000);
-</script>
-</body></html>
+  <section id="login" aria-labelledby="loginTitle">
+    <div class="login-card"><h1 id="loginTitle">Terra Operations</h1><form id="loginForm"><label for="token">Operator API token</label><input id="token" type="password" autocomplete="current-password" required><button type="submit">Connect</button></form><p class="muted">Use only on a trusted private connection. The token is kept in memory only.</p></section>
+  <div id="app" class="shell" hidden>
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand"><div class="brand-mark">T</div><div><strong>TERRA</strong><small id="sideVersion">v—</small></div></div>
+      <nav>
+        <button class="active" data-workspace="overview">Overview</button><button data-workspace="devices">Devices</button><button data-workspace="services">Services</button><button data-workspace="tasks">Tasks</button><button data-workspace="repositories">Repositories</button><button data-workspace="assistant">AI Assistant</button><button data-workspace="notifications">Notifications</button><button data-workspace="settings">Settings</button>
+      </nav>
+      <div class="sidebar-bottom"><button id="logout" type="button">Disconnect</button></div>
+    </aside>
+    <main>
+      <div class="topbar"><div><h1 id="workspaceTitle">Overview</h1><p id="workspaceSubtitle">Operational status</p></div><div class="status-chip" id="connection">Connecting</div></div>
+      <p id="notice" role="status" aria-live="polite"></p>
+      <section class="workspace" id="overview"><div class="grid" id="overviewMetrics"></div><div class="stack"><div class="card"><h2>Recent operational events</h2><ul id="overviewEvents" class="clean"><li class="muted">Loading…</li></ul></div></div></section>
+      <section class="workspace" id="devices" hidden><div class="card"><div class="row"><h2>Registered devices</h2><input id="deviceSearch" type="search" placeholder="Search devices" aria-label="Search devices"></div><div class="table-wrap"><table><thead><tr><th>Device</th><th>Status</th><th>Platform</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Last heartbeat</th></tr></thead><tbody id="deviceRows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div></div></section>
+      <section class="workspace" id="services" hidden><div class="card"><h2>Monitored services</h2><ul id="serviceList" class="clean"><li class="muted">Loading…</li></ul><h3>Recent status changes</h3><ul id="serviceEvents" class="clean"></ul></div></section>
+      <section class="workspace" id="tasks" hidden><div class="card"><form id="taskForm" class="inline"><input id="task" maxlength="500" placeholder="Task title" aria-label="Task title" required><select id="taskPriority" aria-label="Task priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="critical">Critical</option></select><button type="submit">Add task</button></form><div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Task</th><th>Type</th><th>Priority</th><th>Status</th><th>Progress</th><th>Updated</th></tr></thead><tbody id="taskRows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div></div></section>
+      <section class="workspace" id="repositories" hidden><div class="card"><h2>Repository Intelligence</h2><p id="repoStatus" class="muted">Loading configured repositories…</p><form id="repoForm" class="inline"><input id="repoPath" placeholder="Absolute path within a configured repository root" aria-label="Repository path" required><button type="submit">Register</button></form><div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Repository</th><th>Revision</th><th>Branches</th><th>Capability</th><th>Action</th></tr></thead><tbody id="repoRows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
+      <section class="workspace" id="assistant" hidden><div class="card"><h2>AI Assistant</h2><p id="aiState" class="muted">Checking provider…</p><form id="chatForm"><textarea id="message" maxlength="4000" rows="5" placeholder="Ask the configured local model" aria-label="Message" required></textarea><button id="send" type="submit">Send</button></form><p id="reply" class="muted" aria-live="polite"></p></div></section>
+      <section class="workspace" id="notifications" hidden><div class="card"><h2>Notifications</h2><p class="muted">The Discord bot reports device and service status transitions while running. Persistence, cooldowns and delivery preferences are not configured in this release.</p><ul id="notificationEvents" class="clean"></ul></div></section>
+      <section class="workspace" id="settings" hidden><div class="card"><h2>Settings and diagnostics</h2><dl id="settingsData"><dt class="muted">Loading…</dt></dl></div></section>
+    </main>
+  </div>
+  <script>
+  "use strict";
+  const $=id=>document.getElementById(id);
+  let token="",generation=0,refreshing=false,sending=false,devices=[],statusVersion="";
+  function text(el,value){el.replaceChildren(document.createTextNode(value));}
+  function notice(value){text($("notice"),value);}
+  function disconnect(){generation++;token="";$("token").value="";$("app").hidden=true;$("login").hidden=false;notice("");}
+  function badge(value){const el=document.createElement("span");el.className="badge "+value.replaceAll("_"," ");text(el,value.replaceAll("_"," "));return el;}
+  async function api(path,method="GET",data){const current=generation;const response=await fetch(path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:data===undefined?undefined:JSON.stringify(data),cache:"no-store"});if(current!==generation)throw new Error("Session changed");if(response.status===401){disconnect();throw new Error("Invalid or expired token");}if(!response.ok){let detail="Request failed ("+response.status+")";try{const payload=await response.json();if(payload.detail)detail=typeof payload.detail==="string"?payload.detail:detail}catch{}throw new Error(detail);}return response.json();}
+  function setWorkspace(name){for(const button of document.querySelectorAll("nav button"))button.classList.toggle("active",button.dataset.workspace===name);for(const section of document.querySelectorAll(".workspace"))section.hidden=section.id!==name;const titles={overview:["Overview","Operational status"],devices:["Devices","Signed read-only telemetry"],services:["Services","Configured health checks"],tasks:["Tasks","Human and automated work"],repositories:["Repository Intelligence","Read-only repository analysis"],assistant:["AI Assistant","Configured local model"],notifications:["Notifications","Operational event feed"],settings:["Settings and diagnostics","Application and environment state"]};$("workspaceTitle").textContent=titles[name][0];$("workspaceSubtitle").textContent=titles[name][1];}
+  document.querySelectorAll("nav button").forEach(button=>button.addEventListener("click",()=>setWorkspace(button.dataset.workspace)));
+  function metric(title,value,note){const card=document.createElement("div");card.className="card metric";const label=document.createElement("span");text(label,title);const strong=document.createElement("strong");text(strong,value);const detail=document.createElement("small");detail.className="muted";text(detail,note);card.append(label,strong,detail);return card;}
+  function renderOverview(status,tasks,deviceItems,latest,events){
+    devices=deviceItems;const sample=status.sample||{};const services=sample.services||{};const up=devices.filter(d=>d.status==="online").length;const down=devices.filter(d=>d.status==="offline").length;const active=tasks.filter(t=>["running","in_progress","queued","pending","waiting_approval","retry_scheduled"].includes(t.status)).length;const failed=tasks.filter(t=>t.status==="failed").length;
+    const root=$("overviewMetrics");root.replaceChildren(metric("Terra service","Healthy","v"+status.version),metric("Devices",String(devices.length),"Online "+up+" · Offline "+down),metric("Monitored services",String(Object.keys(services).length),"From current configuration"),metric("Active tasks",String(active),failed+" failed"),metric("CPU",sample.cpu_percent==null?"Unknown":sample.cpu_percent+"%","Terra runtime"),metric("RAM",sample.ram_percent==null?"Unknown":sample.ram_percent+"%","Terra runtime"));
+    const lines=events.length?events.slice(-8).reverse().map(e=>new Date(e.ts*1000).toLocaleString()+" · "+e.service+" → "+e.status):["No operational events recorded."];const ul=$("overviewEvents");ul.replaceChildren();for(const line of lines){const li=document.createElement("li");text(li,line);ul.append(li);}text($("notificationEvents"),"");
+    const nUl=$("notificationEvents");for(const line of lines){const li=document.createElement("li");text(li,line);nUl.append(li);}
+  }
+  function renderDevices(){const query=$("deviceSearch").value.trim().toLowerCase();const rows=$("deviceRows");rows.replaceChildren();const filtered=devices.filter(d=>d.id.toLowerCase().includes(query));if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=7;text(td,"No matching devices.");tr.append(td);rows.append(tr);return;}for(const d of filtered){const tr=document.createElement("tr");const s=d.sample;const values=[d.id,d.status,s?s.platform:"Unknown",s?s.cpu_percent+"%":"—",s?s.ram_percent+"%":"—",s?s.disk_percent+"%":"—",d.last_seen?new Date(d.last_seen*1000).toLocaleString():d.status==="never_seen"?"Never seen":"Unknown"];values.forEach((value,i)=>{const td=document.createElement("td");if(i===1)td.append(badge(value));else text(td,value);tr.append(td);});rows.append(tr);}}
+  $("deviceSearch").addEventListener("input",renderDevices);
+  function renderTasks(tasks){const rows=$("taskRows");rows.replaceChildren();if(!tasks.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=6;text(td,"No tasks assigned.");tr.append(td);rows.append(tr);return;}for(const task of tasks){const tr=document.createElement("tr");const values=["#"+task.id+" "+task.title,task.task_type||"human",task.priority||"normal"];values.forEach(value=>{const td=document.createElement("td");text(td,value);tr.append(td);});const statusTd=document.createElement("td");const select=document.createElement("select");select.setAttribute("aria-label","Status for task "+task.id);for(const state of ["pending","queued","running","in_progress","waiting_approval","retry_scheduled","completed","done","failed","cancelled"]){const option=document.createElement("option");option.value=state;text(option,state.replaceAll("_"," "));select.append(option);}select.value=task.status;select.addEventListener("change",async()=>{select.disabled=true;try{await api("/api/tasks/"+task.id,"PATCH",{status:select.value});notice("Task updated");await refresh();}catch(e){notice(e.message);select.value=task.status;}finally{select.disabled=false;}});statusTd.append(select);tr.append(statusTd);for(const value of [task.progress==null?"—":task.progress+"%",task.updated?new Date(task.updated*1000).toLocaleString(): "—"]){const td=document.createElement("td");text(td,value);tr.append(td);}rows.append(tr);}}
+  function renderRepositories(repositories){const rows=$("repoRows");rows.replaceChildren();if(!repositories.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=5;text(td,"No repositories registered.");tr.append(td);rows.append(tr);text($("repoStatus"),"Configure TERRA_REPOSITORY_ROOTS, then register a local Git checkout.");return;}text($("repoStatus"),repositories.length+" approved repository checkout"+(repositories.length===1?"":"s")+" registered.");for(const repo of repositories){const tr=document.createElement("tr");const branches=(()=>{try{return JSON.parse(repo.branches||"[]").join(", ")||"None"}catch{return "Unavailable"}})();for(const value of [repo.name,(repo.revision||"Unknown").slice(0,12),branches,"Read-only"]){const td=document.createElement("td");text(td,value);tr.append(td);}const td=document.createElement("td");const button=document.createElement("button");text(button,"Analyze");button.addEventListener("click",async()=>{button.disabled=true;try{const result=await api("/api/repositories/"+encodeURIComponent(repo.id)+"/analyses","POST");notice("Analysis "+result.status);await refresh();}catch(error){notice(error.message);}finally{button.disabled=false;}});td.append(button);tr.append(td);rows.append(tr);}}
+  async function refresh(){if(!token||refreshing)return;refreshing=true;const current=generation;try{const [status,tasks,latest,deviceItems,events,repositories]=await Promise.all([api("/api/status"),api("/api/tasks"),api("/api/events/latest"),api("/api/devices"),api("/api/events?after=0"),api("/api/repositories")]);if(current!==generation)return;statusVersion=status.version;$("sideVersion").textContent="v"+status.version;$("connection").textContent="Connected · "+statusVersion;renderOverview(status,tasks,deviceItems,latest,events);renderDevices();renderTasks(tasks);renderRepositories(repositories);const sample=status.sample;const services=sample&&sample.services?Object.entries(sample.services):[];$("serviceList").replaceChildren();if(services.length)for(const [name,item] of services){const li=document.createElement("li");li.append(badge(item.status));li.append(document.createTextNode(" "+name+(item.http?" · HTTP "+item.http:"")+(item.latency_ms!=null?" · "+item.latency_ms+" ms":"")));$("serviceList").append(li);}else{const li=document.createElement("li");li.className="muted";text(li,"No monitored services configured.");$("serviceList").append(li);}const serviceEvents=events.filter(e=>!e.service.startsWith("device:")).slice(-20).reverse();$("serviceEvents").replaceChildren();if(serviceEvents.length)for(const e of serviceEvents){const li=document.createElement("li");text(li,new Date(e.ts*1000).toLocaleString()+" · "+e.service+" → "+e.status);$("serviceEvents").append(li);}else{const li=document.createElement("li");li.className="muted";text(li,"No recent service status changes.");$("serviceEvents").append(li);}$("aiState").textContent=status.ai_configured?"Local model configured. AI responses are generated text, not verified operational data.":"Local model not configured.";const dl=$("settingsData");dl.replaceChildren();for(const [label,value] of [["Application",status.version],["API status","Online"],["Polling interval",status.interval_seconds+" seconds"],["AI provider",status.ai_configured?"Configured":"Unavailable"],["Storage","Local SQLite"]]){const dt=document.createElement("dt");text(dt,label);const dd=document.createElement("dd");text(dd,value);dl.append(dt,dd);} }catch(e){if(current===generation){text($("connection"),"Disconnected");notice(e.message);}}finally{refreshing=false;}}
+  $("loginForm").addEventListener("submit",async e=>{e.preventDefault();generation++;const current=generation;token=$("token").value;$("token").value="";try{await api("/api/info");if(current!==generation)return;$("login").hidden=true;$("app").hidden=false;notice("Connected");await refresh();}catch(e){if(current===generation)disconnect();notice(e.message);}});
+  $("logout").addEventListener("click",()=>{disconnect();notice("Disconnected");});
+  $("taskForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    try{
+      await api("/api/tasks","POST",{title:$("task").value,priority:$("taskPriority").value});
+      $("task").value="";
+      notice("Task added");
+      await refresh();
+    }catch(error){notice(error.message);}
+  });
+  $("repoForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    try{
+      await api("/api/repositories","POST",{path:$("repoPath").value});
+      $("repoPath").value="";
+      notice("Repository registered");
+      await refresh();
+    }catch(error){notice(error.message);}
+  });
+  $("chatForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(sending)return;
+    sending=true;
+    const current=generation;
+    $("send").disabled=true;
+    text($("reply"),"Waiting for local model…");
+    try{
+      const result=await api("/api/chat","POST",{message:$("message").value});
+      if(current===generation)text($("reply"),result.reply);
+    }catch(error){
+      if(current===generation)text($("reply"),error.message);
+    }finally{
+      sending=false;
+      if(current===generation)$("send").disabled=false;
+    }
+  });
+  setInterval(refresh,10000);
+  </script>
+</body>
+</html>
