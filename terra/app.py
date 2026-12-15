@@ -5,7 +5,9 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 import time
+import uuid
 from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from urllib.error import HTTPError
@@ -19,10 +21,52 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from devices import install_device_routes, configure_devices, init_devices, sweep_devices
+from repositories import (
+    install_repository_routes,
+    init_repositories,
+    recover_repository_analyses,
+    repository_worker,
+)
 
 LOG = logging.getLogger("terra")
 ROOT = Path(__file__).resolve().parent
 STATES = ("pending", "in_progress", "done")
+TASK_STATES = (
+    "pending", "queued", "running", "waiting_approval", "retry_scheduled",
+    "completed", "failed", "cancelled", "in_progress", "done",
+)
+TASK_TRANSITIONS = {
+    "pending": {"queued", "cancelled", "in_progress", "done"},
+    "queued": {"running", "cancelled", "waiting_approval", "retry_scheduled", "failed"},
+    "running": {"waiting_approval", "completed", "failed", "cancelled", "retry_scheduled", "done"},
+    "waiting_approval": {"running", "cancelled"},
+    "retry_scheduled": {"queued", "cancelled"},
+    "completed": set(),
+    "failed": {"pending", "cancelled"},
+    "cancelled": {"pending"},
+    "in_progress": {"done", "failed", "cancelled", "running"},
+    "done": set(),
+}
+TASK_TABLE = """
+CREATE TABLE {name}(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN (
+        'pending','queued','running','waiting_approval','retry_scheduled',
+        'completed','failed','cancelled','in_progress','done'
+    )),
+    created REAL NOT NULL,
+    updated REAL NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 0,
+    dependencies TEXT NOT NULL DEFAULT '[]',
+    idempotency_key TEXT,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    max_retries INTEGER NOT NULL DEFAULT 3,
+    timeout_seconds INTEGER NOT NULL DEFAULT 3600,
+    failure_reason TEXT,
+    progress INTEGER NOT NULL DEFAULT 0
+)
+"""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -62,17 +106,58 @@ def db(app):
 def init_db(app):
     app.state.db.parent.mkdir(parents=True, exist_ok=True)
     with db(app) as conn:
-        conn.executescript("""
-        CREATE TABLE IF NOT EXISTS tasks(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ('pending','in_progress','done')),
-            created REAL NOT NULL, updated REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS observations(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, payload TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS events(
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone()
+        if not existing:
+            conn.execute(TASK_TABLE.format(name="tasks"))
+        else:
+            columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(tasks)")
+            }
+            required = {
+                "id", "title", "status", "created", "updated", "priority",
+                "dependencies", "idempotency_key", "retry_count", "max_retries",
+                "timeout_seconds", "failure_reason", "progress",
+            }
+            table_sql = existing["sql"] or ""
+            if not required.issubset(columns) or "waiting_approval" not in table_sql:
+                old_required = {"id", "title", "status", "created", "updated"}
+                if not old_required.issubset(columns):
+                    raise RuntimeError("Cannot migrate tasks table: required legacy columns are missing")
+                conn.execute(TASK_TABLE.format(name="tasks_migration"))
+                additions = {
+                    "priority": "0",
+                    "dependencies": "'[]'",
+                    "idempotency_key": "NULL",
+                    "retry_count": "0",
+                    "max_retries": "3",
+                    "timeout_seconds": "3600",
+                    "failure_reason": "NULL",
+                    "progress": "0",
+                }
+                names = ["id", "title", "status", "created", "updated", *additions]
+                expressions = [
+                    name if name in columns else additions[name] for name in names
+                ]
+                conn.execute(
+                    f"INSERT INTO tasks_migration({','.join(names)}) "
+                    f"SELECT {','.join(expressions)} FROM tasks"
+                )
+                conn.execute("DROP TABLE tasks")
+                conn.execute("ALTER TABLE tasks_migration RENAME TO tasks")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS tasks_idempotency ON tasks(idempotency_key) "
+            "WHERE idempotency_key IS NOT NULL"
+        )
+        conn.execute("""CREATE TABLE IF NOT EXISTS task_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL,
+            ts REAL NOT NULL, from_status TEXT, to_status TEXT NOT NULL, detail TEXT)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS observations(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, payload TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS events(
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL,
-            service TEXT NOT NULL, status TEXT NOT NULL);
-        """)
+            service TEXT NOT NULL, status TEXT NOT NULL)""")
+        conn.execute("PRAGMA user_version=1")
 
 
 def probe(url):
@@ -145,20 +230,44 @@ async def lifespan(app):
     init_db(app)
     configure_devices(app)
     init_devices(app, db)
+    init_repositories(app, db)
+    app.state.analysis_task_ids = {}
+    recover_repository_analyses(app, db)
+    worker_count = int(os.getenv("TERRA_REPOSITORY_WORKERS", "1"))
+    if not 1 <= worker_count <= 4:
+        raise RuntimeError("TERRA_REPOSITORY_WORKERS must be between 1 and 4")
+    analysis_timeout = int(os.getenv("TERRA_ANALYSIS_TIMEOUT_SECONDS", "3600"))
+    if not 30 <= analysis_timeout <= 7200:
+        raise RuntimeError("TERRA_ANALYSIS_TIMEOUT_SECONDS must be between 30 and 7200")
+    lease_seconds = int(os.getenv("TERRA_ANALYSIS_LEASE_SECONDS", "60"))
+    if not 15 <= lease_seconds <= 300:
+        raise RuntimeError("TERRA_ANALYSIS_LEASE_SECONDS must be between 15 and 300 seconds")
     task = asyncio.create_task(monitor(app))
     device_task = asyncio.create_task(device_watch(app))
+    stop_workers = threading.Event()
+    workers = [
+        asyncio.create_task(
+            repository_worker(
+                app, db, stop_workers,
+                f"{os.getpid()}-{uuid.uuid4().hex}-{index}",
+            )
+        )
+        for index in range(worker_count)
+    ]
     try:
         yield
     finally:
+        stop_workers.set()
         task.cancel()
         device_task.cancel()
         with suppress(asyncio.CancelledError):
             await task
         with suppress(asyncio.CancelledError):
             await device_task
+        await asyncio.gather(*workers, return_exceptions=True)
 
 
-app = FastAPI(title="Terra", version="0.2.0", lifespan=lifespan,
+app = FastAPI(title="Terra", version="0.3.1", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -170,10 +279,16 @@ def authorize(authorization: str = Header(default="")):
 
 class TaskInput(BaseModel):
     title: str = Field(min_length=1, max_length=500)
+    priority: int = Field(default=0, ge=0, le=100)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    max_retries: int = Field(default=3, ge=0, le=10)
 
 
 class TaskStatus(BaseModel):
-    status: Literal["pending", "in_progress", "done"]
+    status: Literal[
+        "pending", "queued", "running", "waiting_approval", "retry_scheduled",
+        "completed", "failed", "cancelled", "in_progress", "done",
+    ]
 
 
 class ChatInput(BaseModel):
@@ -249,18 +364,68 @@ def add_task(payload: TaskInput):
         raise HTTPException(422, "Task cannot be empty")
     now = time.time()
     with db(app) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if payload.idempotency_key:
+            old = conn.execute("SELECT * FROM tasks WHERE idempotency_key=?", (payload.idempotency_key,)).fetchone()
+            if old:
+                if (
+                    old["title"] != title
+                    or old["priority"] != payload.priority
+                    or old["max_retries"] != payload.max_retries
+                ):
+                    raise HTTPException(409, "Idempotency-Key was already used with different task data")
+                return dict(old)
         cursor = conn.execute("INSERT INTO tasks(title,status,created,updated) VALUES(?,?,?,?)",
                               (title, "pending", now, now))
-        return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (cursor.lastrowid,)).fetchone())
+        task_id = cursor.lastrowid
+        conn.execute("""UPDATE tasks SET priority=?,idempotency_key=?,max_retries=? WHERE id=?""",
+                     (payload.priority, payload.idempotency_key, payload.max_retries, task_id))
+        conn.execute("INSERT INTO task_events(task_id,ts,from_status,to_status,detail) "
+                     "VALUES(?,?,?,?,?)", (task_id, now, None, "pending", "Task created"))
+        return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
 
 
 @app.patch("/api/tasks/{task_id}", dependencies=[Depends(authorize)])
 def change_task(task_id: int, payload: TaskStatus):
     with db(app) as conn:
-        cursor = conn.execute("UPDATE tasks SET status=?,updated=? WHERE id=?", (payload.status, time.time(), task_id))
-        if not cursor.rowcount:
+        conn.execute("BEGIN IMMEDIATE")
+        old = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if not old:
             raise HTTPException(404, "Unknown task")
+        if conn.execute(
+            "SELECT 1 FROM repository_analyses WHERE task_id=?", (task_id,)
+        ).fetchone():
+            raise HTTPException(409, "Repository analysis tasks must be managed through analysis endpoints")
+        old_status = old["status"]
+        if payload.status not in TASK_TRANSITIONS.get(old_status, set()):
+            raise HTTPException(409, "Invalid task state transition")
+        now = time.time()
+        cursor = conn.execute(
+            "UPDATE tasks SET status=?,updated=? WHERE id=? AND status=?",
+            (payload.status, now, task_id, old_status),
+        )
+        if cursor.rowcount != 1:
+            raise HTTPException(409, "Task status changed concurrently; retry the request")
+        conn.execute("INSERT INTO task_events(task_id,ts,from_status,to_status,detail) "
+                     "VALUES(?,?,?,?,?)", (task_id, now, old_status, payload.status, "Status changed"))
         return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+
+@app.get("/api/tasks/{task_id}/events", dependencies=[Depends(authorize)])
+def task_events(task_id: int, limit: int = 100, offset: int = 0):
+    if task_id < 1:
+        raise HTTPException(422, "Invalid task identifier")
+    limit = min(max(limit, 1), 100)
+    offset = max(offset, 0)
+    with db(app) as conn:
+        if not conn.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone():
+            raise HTTPException(404, "Unknown task")
+        rows = conn.execute(
+            "SELECT id,ts,from_status,to_status,detail FROM task_events "
+            "WHERE task_id=? ORDER BY id LIMIT ? OFFSET ?",
+            (task_id, limit, offset),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def ask_model(message):
@@ -293,3 +458,4 @@ async def chat(payload: ChatInput):
 
 
 install_device_routes(app, db, authorize)
+install_repository_routes(app, db, authorize)

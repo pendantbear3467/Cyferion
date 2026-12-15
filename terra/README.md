@@ -1,4 +1,4 @@
-# Terra v0.2 — personal operations assistant
+# Terra v0.3.1 — personal operations assistant
 
 Independent, local-first service for monitoring assigned programs, tracking tasks, and communicating via a phone-friendly web app and optional Discord bot. This is new source, not a recovery of the old PyCharm project. Cyferion website integration remains disabled.
 
@@ -22,7 +22,9 @@ Open http://127.0.0.1:8765 and paste the token. No default credential. The brows
 
 Set TERRA_SERVICES to a JSON object of operator-approved HTTP health endpoints, e.g. `{"cyferion":"http://192.168.1.10:8080/health"}` (replace example). No API allows adding URLs or running shell commands. Redirects are not followed. Checks treat 2xx as healthy; results and transitions are stored in SQLite. Sampling defaults to 60 seconds. Host CPU/RAM/disk are measured from the running environment; Docker metrics may not reflect the physical host. Tasks have explicit pending/in-progress/done states; they are tracked, not automatically executed.
 
-Set TERRA_DB to change the database path (default data/terra.db). Back it up; it contains task text and monitoring history. Samples retain at most 7 days; tasks persist until the database is managed manually. One API worker only. Dashboard shows latest status, recent observations and tasks.
+Set TERRA_DB to change the database path (default data/terra.db). Back it up; it contains task text and monitoring history. Samples retain at most 7 days; tasks persist until the database is managed manually. Terra uses SQLite and supports one API process with 1–4 repository analysis workers (`TERRA_REPOSITORY_WORKERS`, default 1). The NAS-friendly default is one worker. Dashboard shows latest status, recent observations and tasks.
+
+Tasks are durably queued in SQLite. Repository jobs use atomic claims, renewable leases, a 1-hour default deadline, bounded retry with backoff and cancellation checks. `POST /api/repositories/{id}/analyses` returns `202 Accepted`; poll `GET /api/repository-analyses/{analysis_id}` for status/progress. If Docker is used, mount only explicitly approved repository folders read-only and set `TERRA_REPOSITORY_ROOTS` to their in-container paths. The default Compose file intentionally does not mount host source directories.
 
 ## Optional AI chat
 
@@ -34,7 +36,7 @@ Install `python -m pip install -r requirements-bot.txt`. Create a Discord applic
 
 ## Docker / NAS
 
-Create a local .env with TERRA_TOKEN and optional TERRA_SERVICES, TERRA_MODEL and TERRA_OLLAMA_URL. Run `docker compose up -d --build` from this directory. Only localhost port 8765 is published; use an authenticated HTTPS proxy/VPN for remote access. The compose file does not mount the host Docker socket or host filesystem. Run the bot separately if desired. No deployment is performed by this branch.
+Create a local .env with TERRA_TOKEN and optional TERRA_SERVICES, TERRA_MODEL and TERRA_OLLAMA_URL. Run `docker compose up -d --build` from this directory. Only localhost port 8765 is published; use an authenticated HTTPS proxy/VPN for remote access. The compose file does not mount the host Docker socket or host filesystem. To analyze repositories in Docker, use an operator-maintained Compose override that bind-mounts only approved directories read-only; never mount broad host paths. Run the bot separately if desired. No deployment is performed by this branch.
 
 ## Verification
 
@@ -51,8 +53,31 @@ See [infrastructure setup](docs/infrastructure.md) for Windows/Linux agents, NAS
 ## Next milestones
 
 1. Validate the v0.2 deployment on real hardware; private VPN/TLS setup, native phone push and unattended agent startup are follow-up configuration.
-2. GitHub read-only review, scoped GitHub App credentials and Codex integration. No credentials in the browser or model.
+2. GitHub metadata review uses explicitly allowlisted repositories and an optional read-only fine-grained credential. No credentials are accepted in browser requests or model prompts.
 3. Approved task execution via explicit allowlisted actions with timeouts, logs, quotas and cancellation.
 4. Self-improvement only through isolated branches, tests and draft PRs. Owner approval before merge/deployment; no autonomous permission escalation or deletion.
 5. Native desktop/mobile UI, voice opt-in, browsing and knowledge retrieval with source and permission boundaries.
 6. Separate Cyferion chatbot adapter using existing authentication and ownership checks, after security review.
+
+## Repository intelligence (v0.3)
+
+Set `TERRA_REPOSITORY_ROOTS` to a JSON list of absolute approved workspace roots and optionally set `TERRA_GITHUB_REPOSITORIES` to `["owner/name"]` for approved GitHub metadata. `TERRA_GITHUB_TOKEN` may contain a fine-grained read-only credential; it is never accepted by API payloads or returned in reports.
+
+The owner-authenticated API supports:
+
+- `POST /api/repositories`
+- `GET /api/repositories`
+- `POST /api/repositories/{id}/analyses`
+- `GET /api/repository-analyses/{id}`
+- `GET /api/repository-analyses/{id}/report`
+- `GET /api/repositories/{id}/analyses`
+- `GET /api/repositories/{id}/compare?before={analysis_id}&after={analysis_id}`
+- `GET /api/repositories/{id}/findings`
+- `GET /api/repositories/{id}/report`
+- `POST /api/repository-analyses/{id}/cancel`
+
+Local analysis is bounded, read-only and deterministic: up to 5000 files, 1 MiB per text file, 100 MiB total, 20,000 directories, 25,000 directory entries and 1,024 characters per relative path. Symlinks/reparse points and ignored directories are not followed. On POSIX, source reads use directory file descriptors and no-follow opens to reduce path replacement races. Reports distinguish verified defects from suspected findings and redact matched secret material.
+
+GitHub access is read-only and limited to explicitly allowlisted repositories. It retrieves repository/branch metadata, commit history and comparisons, recent pull requests and changed-file metadata, commit statuses/checks, workflow runs and bounded failed-job/step summaries. Responses are size-limited, paginated with caps, time-limited, and redirects are rejected. No source patches, workflow logs, or repository scripts are executed or transmitted to AI providers.
+
+Completed analyses are retained by revision. Finding fingerprints are stable across runs; comparison reports identify new and persistent findings and severity changes. A previously observed finding is marked resolved only when its same source file was fully re-read under the same analyzer version and its deterministic rule no longer matches; otherwise it is explicitly “not detected” and remains unverified. Cache keys include commit, scanned content digest, branch and analyzer version; files changing during analysis disable caching.

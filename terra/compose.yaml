@@ -11,6 +11,12 @@ services:
       - TERRA_SERVICES
       - TERRA_MODEL
       - TERRA_OLLAMA_URL
+      - TERRA_REPOSITORY_ROOTS
+      - TERRA_GITHUB_REPOSITORIES
+      - TERRA_GITHUB_TOKEN
+      - TERRA_REPOSITORY_WORKERS
+      - TERRA_ANALYSIS_LEASE_SECONDS
+      - TERRA_ANALYSIS_TIMEOUT_SECONDS
     volumes:
       - terra_data:/data
     cap_drop: [ALL]
