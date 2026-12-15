@@ -24,7 +24,7 @@ function fixture(t) {
   const write = (name, content) => {
     mkdirSync(path.dirname(path.join(cwd, name)), { recursive: true });
     writeFileSync(path.join(cwd, name), content);
-    git('add', '--', name);
+    git('add', '--force', '--', name);
   };
   const scan = (...args) => spawnSync('python3', [scanner, ...args], { cwd, encoding: 'utf8' });
   return { cwd, git, write, scan };
@@ -32,7 +32,10 @@ function fixture(t) {
 
 test('nested environment paths are blocked, including templates and unusual names', t => {
   const f = fixture(t);
-  f.write('nested folder/line\nbreak/.env.example', 'NOT_A_REAL_SECRET=placeholder\n');
+  const name = process.platform === 'win32'
+    ? 'nested folder/.env.example'
+    : 'nested folder/line\nbreak/.env.example';
+  f.write(name, 'NOT_A_REAL_SECRET=placeholder\n');
   const result = f.scan('--staged');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /prohibited credential\/environment path/);
@@ -79,13 +82,18 @@ test('pre-push permits ref deletion and checks new branch history', t => {
   f.git('commit', '-qm', 'fixture unsafe initial commit');
   const head = f.git('rev-parse', 'HEAD');
   const zero = '0'.repeat(40);
-  const deletion = spawnSync('sh', [pushHook], {
+  const shell = process.platform === 'win32'
+    ? path.resolve(f.git('--exec-path'), '..', '..', '..', 'bin', 'sh.exe')
+    : 'sh';
+  const deletion = spawnSync(shell, [pushHook], {
     cwd: f.cwd, encoding: 'utf8', input: `(delete) ${zero} refs/heads/test ${head}\n`,
   });
+  assert.ifError(deletion.error);
   assert.equal(deletion.status, 0, deletion.stderr);
-  const addition = spawnSync('sh', [pushHook], {
+  const addition = spawnSync(shell, [pushHook], {
     cwd: f.cwd, encoding: 'utf8', input: `refs/heads/test ${head} refs/heads/test ${zero}\n`,
   });
+  assert.ifError(addition.error);
   assert.equal(addition.status, 1);
 });
 
