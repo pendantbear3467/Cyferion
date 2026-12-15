@@ -31,6 +31,8 @@ from repositories import (
 LOG = logging.getLogger("terra")
 ROOT = Path(__file__).resolve().parent
 STATES = ("pending", "in_progress", "done")
+# Single source of truth for the release version; the dashboard and bot read it from the API.
+APP_VERSION = "0.3.3-rc.1"
 TASK_STATES = (
     "pending", "queued", "running", "waiting_approval", "retry_scheduled",
     "completed", "failed", "cancelled", "in_progress", "done",
@@ -267,7 +269,7 @@ async def lifespan(app):
         await asyncio.gather(*workers, return_exceptions=True)
 
 
-app = FastAPI(title="Terra", version="0.3.1", lifespan=lifespan,
+app = FastAPI(title="Terra", version=APP_VERSION, lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -329,7 +331,23 @@ def status():
     with db(app) as conn:
         row = conn.execute("SELECT payload FROM observations ORDER BY id DESC LIMIT 1").fetchone()
     return {"sample": json.loads(row["payload"]) if row else None,
-            "interval_seconds": app.state.interval, "ai_configured": bool(app.state.ollama and app.state.model)}
+            "interval_seconds": app.state.interval, "ai_configured": bool(app.state.ollama and app.state.model),
+            "version": APP_VERSION}
+
+
+@app.get("/api/info", dependencies=[Depends(authorize)])
+def info():
+    return {
+        "name": "Terra",
+        "version": APP_VERSION,
+        "ai_configured": bool(app.state.ollama and app.state.model),
+        "task_states": list(TASK_STATES),
+        "task_transitions": {state: sorted(targets) for state, targets in TASK_TRANSITIONS.items()},
+        "repository_intelligence": {
+            "approved_local_roots": len(app.state.repository_roots),
+            "approved_github_repositories": len(app.state.github_repositories),
+        },
+    }
 
 
 @app.get("/api/history", dependencies=[Depends(authorize)])

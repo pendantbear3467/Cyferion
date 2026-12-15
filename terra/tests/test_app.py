@@ -78,6 +78,38 @@ class TerraTests(unittest.TestCase):
         self.assertIn("TERRA", home.text)
         self.assertEqual(home.headers["cache-control"], "no-store")
 
+    def test_every_api_route_requires_authentication(self):
+        # Device heartbeats use per-device HMAC signatures instead of the operator token.
+        signed = {"/api/agent/{device_id}/heartbeat"}
+        checked = 0
+        for route in app.routes:
+            path = getattr(route, "path", "")
+            if not path.startswith("/api/") or path in signed:
+                continue
+            concrete = path.replace("{task_id}", "1").replace("{device_id}", "device") \
+                .replace("{repo_id}", "a" * 24).replace("{analysis_id}", "b" * 32)
+            for method in route.methods - {"HEAD", "OPTIONS"}:
+                for headers in ({}, {"Authorization": "Bearer wrong"}):
+                    response = self.client.request(method, concrete, headers=headers, json={})
+                    self.assertEqual(response.status_code, 401, f"{method} {path}")
+                    checked += 1
+        self.assertGreater(checked, 20)
+
+    def test_info_reports_backend_authoritative_version(self):
+        from app import APP_VERSION, TASK_TRANSITIONS
+        self.assertEqual(self.client.get("/api/info").status_code, 401)
+        info = self.client.get("/api/info", headers=self.auth).json()
+        self.assertEqual(info["version"], APP_VERSION)
+        self.assertEqual(app.version, APP_VERSION)
+        status = self.client.get("/api/status", headers=self.auth).json()
+        self.assertEqual(status["version"], APP_VERSION)
+        self.assertEqual(set(info["task_transitions"]), set(TASK_TRANSITIONS))
+        self.assertIn("failed", info["task_states"])
+        self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
+        # Only counts are exposed; never configured filesystem paths or repository names.
+        self.assertEqual(set(info["repository_intelligence"]),
+                         {"approved_local_roots", "approved_github_repositories"})
+
 
 if __name__ == "__main__":
     unittest.main()

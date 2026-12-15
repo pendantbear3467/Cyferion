@@ -1,98 +1,564 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Terra | Operations</title>
-<style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101820;color:#e5edf2}
-body{max-width:860px;margin:auto;padding:24px 16px}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px}
-h1{font-size:2rem;margin:0;letter-spacing:.08em;color:#7edfc8}
-h2{font-size:1.15rem;margin-top:0} p{line-height:1.5}
-section{background:#192731;border:1px solid #344854;border-radius:12px;padding:16px;margin:16px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
-.metric{padding:12px;background:#111d25;border-radius:8px}
-.metric strong{display:block;font-size:1.7rem;margin:6px 0}
-small,.muted{color:#aabdc8}
-input,textarea,select,button{font:inherit;padding:10px;border-radius:7px;border:1px solid #526975;background:#111d25;color:inherit;max-width:100%;box-sizing:border-box}
-button{background:#2e7268;cursor:pointer}button:disabled{opacity:.5;cursor:default}
-form{display:flex;gap:8px;flex-wrap:wrap}input,textarea{flex:1;min-width:120px}
-textarea{width:100%;resize:vertical}li{margin:8px 0;overflow-wrap:anywhere}
-.task{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;flex-wrap:wrap}
-.task span{flex:1;min-width:120px;overflow-wrap:anywhere}
-#reply{white-space:pre-wrap;overflow-wrap:anywhere}
-[hidden]{display:none!important}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terra Operations</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1117;--panel:#111a22;--panel2:#16232d;--line:#29404d;--text:#edf5f7;--muted:#9fb3bd;--accent:#78d7c2;--accent2:#57a8e9;--warn:#f3be67;--bad:#f08a8a;--good:#78d7a7}
+    :root[data-theme="light"]{color-scheme:light;--bg:#edf3f5;--panel:#fff;--panel2:#f5f8fa;--line:#ccd8df;--text:#17242c;--muted:#607680;--accent:#147d68;--accent2:#276fa8;--warn:#8a5b12;--bad:#a63d3d;--good:#28784e}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+    button,input,textarea,select{font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+    button{padding:.6rem .85rem;cursor:pointer}
+    button:hover{border-color:var(--accent)}
+    button:disabled{opacity:.55;cursor:default}
+    button.small{padding:.3rem .55rem;font-size:.85rem}
+    input,textarea,select{padding:.65rem;min-width:0}
+    textarea{resize:vertical;width:100%}
+    h2,h3{margin:0 0 10px}
+    .shell{min-height:100vh;display:grid;grid-template-columns:232px minmax(0,1fr)}
+    .shell[hidden]{display:none}
+    .sidebar{position:sticky;top:0;height:100vh;padding:18px 14px;border-right:1px solid var(--line);background:var(--panel)}
+    .brand{display:flex;align-items:center;gap:10px;margin:2px 8px 22px}
+    .brand-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--accent);color:#09201a;font-weight:800}
+    .brand strong,.brand small{display:block}
+    .brand small{color:var(--muted)}
+    nav{display:grid;gap:4px}
+    nav button{display:flex;width:100%;border:0;background:transparent;text-align:left;color:var(--muted);padding:.72rem .75rem}
+    nav button.active{background:var(--panel2);color:var(--text);box-shadow:inset 3px 0 var(--accent)}
+    .sidebar-bottom{position:absolute;bottom:16px;left:14px;right:14px}
+    .sidebar-bottom button{width:100%}
+    main{min-width:0;padding:24px clamp(16px,3vw,38px) 48px}
+    .topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+    .topbar h1{margin:0;font-size:clamp(1.35rem,3vw,2rem)}
+    .topbar p{margin:4px 0 0;color:var(--muted)}
+    .status-chip{border:1px solid var(--line);border-radius:999px;padding:.35rem .7rem;color:var(--muted);white-space:nowrap}
+    .workspace[hidden]{display:none}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px;min-width:0}
+    .metric strong{display:block;font-size:1.7rem;margin-top:4px}
+    .muted{color:var(--muted)}
+    .stack{display:grid;gap:12px;margin-top:12px}
+    .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .table-wrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse}
+    th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+    th{color:var(--muted);font-size:.82rem;white-space:nowrap}
+    tr.selected td{background:var(--panel2)}
+    .badge{display:inline-block;padding:.15rem .45rem;border:1px solid var(--line);border-radius:999px;font-size:.78rem;white-space:nowrap}
+    .s-up,.s-online,.s-done,.s-completed,.s-low,.s-resolved{color:var(--good)}
+    .s-down,.s-offline,.s-failed,.s-high,.s-cancelled{color:var(--bad)}
+    .s-pending,.s-queued,.s-running,.s-cancelling,.s-in_progress,.s-waiting_approval,.s-retry_scheduled,.s-medium,.s-never_seen,.s-not_detected{color:var(--warn)}
+    form.inline{display:flex;gap:8px;flex-wrap:wrap}
+    form.inline input{flex:1 1 140px}
+    ul.clean{list-style:none;margin:0;padding:0}
+    ul.clean li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+    #notice{min-height:22px;margin:8px 0;color:var(--accent)}
+    #login{max-width:430px;margin:15vh auto;padding:0 12px}
+    #login[hidden]{display:none}
+    .login-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
+    #loginForm{display:grid;gap:10px}
+    #reply{white-space:pre-wrap;overflow-wrap:anywhere;min-height:60px}
+    progress{width:90px;height:.7rem;vertical-align:middle}
+    .wrap{overflow-wrap:anywhere;max-width:420px;min-width:170px}
+    .narrow{flex:0 0 110px}
+    dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+    dd{margin:0;overflow-wrap:anywhere}
+    @media(max-width:780px){
+      .shell{display:block}
+      .sidebar{position:sticky;top:0;z-index:5;height:auto;display:flex;align-items:center;gap:8px;overflow-x:auto;padding:8px 10px}
+      .brand{margin:0 8px 0 0}.brand small,.sidebar-bottom{display:none}
+      .sidebar nav{display:flex}
+      .sidebar nav button{width:auto;white-space:nowrap}
+      .sidebar nav button.active{box-shadow:inset 0 -3px var(--accent)}
+      main{padding:18px 12px 40px}
+      .topbar{align-items:center}.status-chip{display:none}
+      form.inline{flex-direction:column}
+      form.inline input,form.inline select,form.inline .narrow{flex:0 0 auto}
+      dl{grid-template-columns:1fr}
+    }
+  </style>
 </head>
 <body>
-<header><div><h1>TERRA</h1><small>Personal operations assistant · v0.2</small></div><button id="logout" hidden>Disconnect</button></header>
-<section id="login"><h2>Connect to Terra</h2><form id="loginForm"><input id="token" type="password" autocomplete="off" placeholder="Operator API token" aria-label="Operator API token" required><button>Connect</button></form><p class="muted">Use only on a trusted private connection. No token is stored in your browser.</p></section>
-<p id="notice" role="status" aria-live="polite"></p>
-<main id="main" hidden>
-<section><h2>System telemetry</h2><p id="stamp" class="muted">Waiting for first sample…</p><div class="grid">
-<div class="metric">CPU<strong id="cpu">—</strong></div>
-<div class="metric">RAM<strong id="ram">—</strong></div>
-<div class="metric">Disk<strong id="disk">—</strong></div></div>
-<p class="muted">Metrics are from Terra's runtime environment.</p></section>
-<section><h2>Monitored services</h2><ul id="services"></ul><h3>Recent status changes</h3><ul id="events"></ul></section>
-<section><h2>Connected devices</h2><p class="muted">Signed, read-only agent telemetry. Offline means no recent heartbeat, not necessarily a powered-off machine.</p><ul id="devices"></ul></section>
-<section><h2>Assigned tasks</h2><form id="taskForm"><input id="task" maxlength="500" placeholder="What should Terra track?" aria-label="Task description" required><button>Add task</button></form><div id="tasks"></div></section>
-<section><h2>Ask Terra</h2><p id="aiState" class="muted"></p><form id="chatForm"><textarea id="message" maxlength="4000" rows="3" placeholder="Ask the configured local model" aria-label="Message" required></textarea><button id="send">Send</button></form><p id="reply" aria-live="polite"></p></section>
-</main>
-<script>
-"use strict";
-const $ = id => document.getElementById(id);
-let token = "", generation = 0, refreshing = false;
-function notice(message){ $("notice").textContent = message; }
-function disconnect(){ generation++; token=""; $("token").value=""; $("main").hidden=true; $("login").hidden=false; $("logout").hidden=true; $("reply").textContent=""; $("message").value=""; $("task").value=""; for(const id of ["tasks","services","events","devices"]) $(id).replaceChildren(); for(const id of ["cpu","ram","disk"]) $(id).textContent="—"; }
-async function api(path, method="GET", data){
- const current = generation;
- const response = await fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data===undefined?undefined:JSON.stringify(data),cache:"no-store"});
- if(current!==generation) throw new Error("Session changed");
- if(response.status===401){disconnect();throw new Error("Invalid or expired token");}
- if(!response.ok) throw new Error("Request failed ("+response.status+")");
- return response.json();
-}
-function list(id,values){const parent=$(id);parent.replaceChildren();for(const value of values){const li=document.createElement("li");li.textContent=value;parent.append(li);}}
-function renderTasks(tasks){
- const root=$("tasks");root.replaceChildren();
- for(const task of tasks){
-  const line=document.createElement("div");line.className="task";
-  const name=document.createElement("span");name.textContent="#"+task.id+" "+task.title;
-  const select=document.createElement("select");select.setAttribute("aria-label","Status for task "+task.id);
-  for(const state of ["pending","in_progress","done"]){const option=document.createElement("option");option.value=state;option.textContent=state.replace("_"," ");select.append(option);}
-  select.value=task.status;
-  select.addEventListener("change",async()=>{select.disabled=true;try{await api("/api/tasks/"+task.id,"PATCH",{status:select.value});notice("Task updated");}catch(e){notice(e.message);select.value=task.status;}finally{select.disabled=false;}});
-  line.append(name,select);root.append(line);
- }
- if(!tasks.length)root.textContent="No tasks assigned.";
-}
-async function refresh(){
- if(!token||refreshing)return;
- refreshing=true;const current=generation;
- try{
-  const [status,tasks,latest,devices]=await Promise.all([api("/api/status"),api("/api/tasks"),api("/api/events/latest"),api("/api/devices")]);
-  const recent=await api("/api/events?after="+Math.max(0,latest.id-10));
-  if(current!==generation)return;
-  const s=status.sample;
-  for(const [id,key] of [["cpu","cpu_percent"],["ram","ram_percent"],["disk","disk_percent"]])$(id).textContent=s?s[key]+"%":"—";
-  $("stamp").textContent=s?"Last sample: "+new Date(s.ts*1000).toLocaleString():"Waiting for first sample…";
-  const services=s?Object.entries(s.services).map(([n,v])=>n+" — "+v.status+(v.http?" (HTTP "+v.http+")":"")):[];
-  list("services",services.length?services:["No service samples yet."]);
-  list("events",recent.length?recent.reverse().map(e=>new Date(e.ts*1000).toLocaleString()+" · "+e.service+" → "+e.status):["No changes recorded."]);
-  list("devices",devices.length?devices.map(d=>d.id+" — "+d.status+(d.sample?" · "+d.sample.platform+" · CPU "+d.sample.cpu_percent+"% · RAM "+d.sample.ram_percent+"% · Disk "+d.sample.disk_percent+"% · Last seen "+new Date(d.last_seen*1000).toLocaleString()+" · "+Object.entries(d.sample.processes).map(([k,v])=>k+": "+v).join(", "):"")):["No devices enrolled."]);
-  if(!document.activeElement?.matches("#tasks select"))renderTasks(tasks);
-  $("aiState").textContent=status.ai_configured?"Local model configured; no action tools.":"Local model not configured.";
-  $("send").disabled=!status.ai_configured||sending;
- }catch(e){if(current===generation)notice(e.message);}
- finally{refreshing=false;}
-}
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();generation++;const current=generation;token=$("token").value;$("token").value="";try{await api("/api/status");if(current!==generation)return;$("main").hidden=false;$("login").hidden=true;$("logout").hidden=false;notice("Connected");await refresh();}catch(e){if(current===generation)disconnect();notice(e.message);}});
-$("logout").addEventListener("click",()=>{disconnect();notice("Disconnected");});
-$("taskForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/tasks","POST",{title:$("task").value});$("task").value="";notice("Task added");await refresh();}catch(e){notice(e.message);}});
-let sending=false;
-$("chatForm").addEventListener("submit",async e=>{e.preventDefault();if(sending)return;sending=true;const current=generation;$("send").disabled=true;$("reply").textContent="Waiting for local model…";try{const result=await api("/api/chat","POST",{message:$("message").value});if(current===generation)$("reply").textContent=result.reply;}catch(e){if(current===generation)$("reply").textContent=e.message;}finally{sending=false;if(current===generation)$("send").disabled=false;}});
-setInterval(refresh,10000);
-</script>
-</body></html>
+  <section id="login" aria-labelledby="loginTitle">
+    <div class="login-card">
+      <h1 id="loginTitle">Terra Operations</h1>
+      <form id="loginForm">
+        <label for="token">Operator API token</label>
+        <input id="token" type="password" autocomplete="current-password" required>
+        <button type="submit">Connect</button>
+      </form>
+      <p class="muted">Use only on a trusted private connection. The token is kept in memory only.</p>
+    </div>
+  </section>
+  <div id="app" class="shell" hidden>
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand"><div class="brand-mark">T</div><div><strong>TERRA</strong><small id="sideVersion">v—</small></div></div>
+      <nav>
+        <button class="active" data-workspace="overview">Overview</button>
+        <button data-workspace="devices">Devices</button>
+        <button data-workspace="services">Services</button>
+        <button data-workspace="tasks">Tasks</button>
+        <button data-workspace="repositories">Repositories</button>
+        <button data-workspace="assistant">AI Assistant</button>
+        <button data-workspace="notifications">Notifications</button>
+        <button data-workspace="settings">Settings</button>
+      </nav>
+      <div class="sidebar-bottom"><button id="logout" type="button">Disconnect</button></div>
+    </aside>
+    <main>
+      <div class="topbar"><div><h1 id="workspaceTitle">Overview</h1><p id="workspaceSubtitle">Operational status</p></div><div class="status-chip" id="connection">Connecting</div></div>
+      <p id="notice" role="status" aria-live="polite"></p>
+
+      <section class="workspace" id="overview">
+        <div class="grid" id="overviewMetrics"></div>
+        <div class="stack"><div class="card"><h2>Recent operational events</h2><ul id="overviewEvents" class="clean"><li class="muted">Loading…</li></ul></div></div>
+      </section>
+
+      <section class="workspace" id="devices" hidden>
+        <div class="card">
+          <div class="row"><h2>Registered devices</h2><input id="deviceSearch" type="search" placeholder="Search devices" aria-label="Search devices"></div>
+          <div class="table-wrap"><table><thead><tr><th>Device</th><th>Status</th><th>Platform</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Last heartbeat</th></tr></thead><tbody id="deviceRows"></tbody></table></div>
+        </div>
+      </section>
+
+      <section class="workspace" id="services" hidden>
+        <div class="card"><h2>Monitored services</h2><ul id="serviceList" class="clean"></ul><h3>Recent status changes</h3><ul id="serviceEvents" class="clean"></ul></div>
+      </section>
+
+      <section class="workspace" id="tasks" hidden>
+        <div class="card">
+          <form id="taskForm" class="inline">
+            <input id="task" maxlength="500" placeholder="Task title" aria-label="Task title" required>
+            <input id="taskPriority" type="number" min="0" max="100" value="0" aria-label="Task priority (0-100)" class="narrow">
+            <button type="submit">Add task</button>
+          </form>
+          <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Task</th><th>Priority</th><th>Status</th><th>Progress</th><th>Retries</th><th>Updated</th><th>Detail</th></tr></thead><tbody id="taskRows"></tbody></table></div>
+        </div>
+      </section>
+
+      <section class="workspace" id="repositories" hidden>
+        <div class="card">
+          <h2>Repository Intelligence</h2>
+          <p id="repoStatus" class="muted"></p>
+          <form id="repoForm" class="inline">
+            <select id="repoProvider" aria-label="Provider"><option value="local">Local</option><option value="github">GitHub</option></select>
+            <input id="repoOwner" maxlength="100" placeholder="Owner" aria-label="Repository owner" required>
+            <input id="repoName" maxlength="100" placeholder="Name" aria-label="Repository name" required>
+            <input id="repoBranch" maxlength="200" value="main" placeholder="Branch" aria-label="Branch" required>
+            <input id="repoPath" maxlength="4096" placeholder="Path inside an approved root" aria-label="Local repository path">
+            <button type="submit">Register</button>
+          </form>
+          <p class="muted">Only paths below the operator-approved roots and GitHub repositories on the approved list are accepted. Analysis is read-only and deterministic; no repository code is executed.</p>
+          <div class="table-wrap"><table><thead><tr><th>Repository</th><th>Provider</th><th>Branch</th><th>Status</th><th>Last inspected</th><th>Revision</th><th>Actions</th></tr></thead><tbody id="repoRows"></tbody></table></div>
+        </div>
+        <div class="stack" id="repoDetail" hidden>
+          <div class="card"><h2 id="repoDetailTitle">Analyses</h2><div class="table-wrap"><table><thead><tr><th>Started</th><th>Status</th><th>Progress</th><th>Attempt</th><th>Result</th><th>Actions</th></tr></thead><tbody id="analysisRows"></tbody></table></div></div>
+          <div class="card"><h2>Report</h2><div id="reportSummary" class="muted">Select a completed analysis.</div></div>
+          <div class="card"><h2>Findings</h2><div class="table-wrap"><table><thead><tr><th>Severity</th><th>Category</th><th>Location</th><th>Finding</th><th>Confidence</th><th>Change</th><th>Remediation</th></tr></thead><tbody id="findingRows"></tbody></table></div></div>
+          <div class="card">
+            <h2>Compare analyses</h2>
+            <form id="compareForm" class="inline">
+              <select id="compareBefore" aria-label="Earlier analysis"></select>
+              <select id="compareAfter" aria-label="Later analysis"></select>
+              <button type="submit">Compare</button>
+            </form>
+            <div id="compareResult" class="muted" style="margin-top:10px"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace" id="assistant" hidden>
+        <div class="card"><h2>AI Assistant</h2><p id="aiState" class="muted"></p>
+          <form id="chatForm"><textarea id="message" maxlength="4000" rows="5" placeholder="Ask the configured local model" aria-label="Message" required></textarea><button id="send" type="submit">Send</button></form>
+          <p id="reply" class="muted" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="workspace" id="notifications" hidden>
+        <div class="card"><h2>Notifications</h2><p class="muted">Service and device status transitions recorded by Terra. The Discord bot forwards new transitions to the owner while it is running; persistence, cooldowns and delivery preferences are not configured in this release.</p><ul id="notificationEvents" class="clean"></ul></div>
+      </section>
+
+      <section class="workspace" id="settings" hidden>
+        <div class="card"><h2>Settings and diagnostics</h2><dl id="settingsData"></dl></div>
+      </section>
+    </main>
+  </div>
+  <script>
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const TITLES = {
+    overview: ["Overview", "Operational status"],
+    devices: ["Devices", "Signed read-only telemetry"],
+    services: ["Services", "Configured health checks"],
+    tasks: ["Tasks", "Human and automated work"],
+    repositories: ["Repository Intelligence", "Read-only repository analysis"],
+    assistant: ["AI Assistant", "Configured local model"],
+    notifications: ["Notifications", "Operational event feed"],
+    settings: ["Settings and diagnostics", "Application and environment state"]
+  };
+  const REPOSITORY_TASK_PREFIX = "repository-analysis:";
+  let token = "", generation = 0, refreshing = false, sending = false;
+  let devices = [], info = null, repositories = [], selectedRepo = null, selectedAnalysis = null, repoTimer = 0;
+
+  // All content is inserted as text nodes; never use HTML string injection.
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (key === "on") for (const [name, fn] of Object.entries(value)) el.addEventListener(name, fn);
+      else if (key === "class") el.className = value;
+      else if (value !== false && value != null) el.setAttribute(key, value === true ? "" : String(value));
+    }
+    for (const child of children.flat()) if (child != null) el.append(child);
+    return el;
+  }
+  function setText(el, value) { el.replaceChildren(document.createTextNode(value)); }
+  function notice(value) { setText($("notice"), value); }
+  const fmt = ts => ts ? new Date(ts * 1000).toLocaleString() : "—";
+  const pct = v => v == null ? "—" : v + "%";
+  function badge(value) {
+    const label = String(value == null ? "unknown" : value);
+    return h("span", { class: "badge s-" + label.replace(/[^a-z0-9_]/gi, "") }, label.replaceAll("_", " "));
+  }
+  function emptyRow(columns, message) { return h("tr", null, h("td", { colspan: columns, class: "muted" }, message)); }
+  function emptyItem(message) { return h("li", { class: "muted" }, message); }
+  function fill(el, nodes, empty) { el.replaceChildren(...(nodes.length ? nodes : [empty])); }
+
+  function disconnect() {
+    generation++; token = ""; $("token").value = "";
+    clearTimeout(repoTimer);
+    selectedRepo = selectedAnalysis = null; repositories = []; devices = []; info = null;
+    $("repoDetail").hidden = true;
+    $("app").hidden = true; $("login").hidden = false; notice("");
+  }
+
+  async function api(path, method = "GET", data) {
+    const current = generation;
+    const response = await fetch(path, {
+      method, cache: "no-store",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: data === undefined ? undefined : JSON.stringify(data)
+    });
+    if (current !== generation) throw new Error("Session changed");
+    if (response.status === 401) { disconnect(); throw new Error("Invalid or expired token"); }
+    if (!response.ok) {
+      let detail = "Request failed (" + response.status + ")";
+      try { const payload = await response.json(); if (typeof payload.detail === "string") detail = payload.detail; } catch {}
+      throw new Error(detail);
+    }
+    return response.json();
+  }
+
+  function setWorkspace(name) {
+    for (const button of document.querySelectorAll("nav button")) button.classList.toggle("active", button.dataset.workspace === name);
+    for (const section of document.querySelectorAll(".workspace")) section.hidden = section.id !== name;
+    setText($("workspaceTitle"), TITLES[name][0]);
+    setText($("workspaceSubtitle"), TITLES[name][1]);
+  }
+  document.querySelectorAll("nav button").forEach(button => button.addEventListener("click", () => setWorkspace(button.dataset.workspace)));
+
+  function metric(title, value, note) {
+    return h("div", { class: "card metric" }, h("span", null, title), h("strong", null, value), h("small", { class: "muted" }, note));
+  }
+
+  function renderOverview(status, tasks, events) {
+    const sample = status.sample || {};
+    const services = Object.values(sample.services || {});
+    const online = devices.filter(d => d.status === "online").length;
+    const offline = devices.filter(d => d.status === "offline").length;
+    const active = tasks.filter(t => ["running", "in_progress", "queued", "pending", "waiting_approval", "retry_scheduled"].includes(t.status)).length;
+    const failed = tasks.filter(t => t.status === "failed").length;
+    const analyzing = repositories.filter(r => ["queued", "running", "cancelling"].includes(r.analysis_status)).length;
+    $("overviewMetrics").replaceChildren(
+      metric("Terra service", "Healthy", "v" + status.version),
+      metric("Devices", String(devices.length), "Online " + online + " · Offline " + offline),
+      metric("Monitored services", String(services.length), services.filter(s => s.status === "up").length + " up"),
+      metric("Active tasks", String(active), failed + " failed"),
+      metric("Repositories", String(repositories.length), analyzing + " analyzing"),
+      metric("CPU", pct(sample.cpu_percent), "Terra host"),
+      metric("RAM", pct(sample.ram_percent), "Terra host"),
+      metric("Disk", pct(sample.disk_percent), "Terra data volume")
+    );
+    const lines = events.slice(-8).reverse().map(e => fmt(e.ts) + " · " + e.service + " → " + e.status);
+    fill($("overviewEvents"), lines.map(line => h("li", null, line)), emptyItem("No operational events recorded."));
+    const all = events.slice().reverse().map(e => h("li", null, fmt(e.ts) + " · " + e.service + " → " + e.status));
+    fill($("notificationEvents"), all, emptyItem("No notifications recorded."));
+  }
+
+  function renderDevices() {
+    const query = $("deviceSearch").value.trim().toLowerCase();
+    const rows = devices.filter(d => d.id.toLowerCase().includes(query)).map(d => {
+      const s = d.sample;
+      return h("tr", null,
+        h("td", null, d.id), h("td", null, badge(d.status)),
+        h("td", null, s ? s.platform : "Unknown"), h("td", null, s ? pct(s.cpu_percent) : "—"),
+        h("td", null, s ? pct(s.ram_percent) : "—"), h("td", null, s ? pct(s.disk_percent) : "—"),
+        h("td", null, d.last_seen ? fmt(d.last_seen) : d.status === "never_seen" ? "Never seen" : "Unknown"));
+    });
+    fill($("deviceRows"), rows, emptyRow(7, devices.length ? "No matching devices." : "No devices enrolled."));
+  }
+  $("deviceSearch").addEventListener("input", renderDevices);
+
+  function renderServices(status, events) {
+    const services = Object.entries((status.sample && status.sample.services) || {});
+    fill($("serviceList"), services.map(([name, item]) => h("li", null, badge(item.status),
+      " " + name + (item.http ? " · HTTP " + item.http : "") + (item.latency_ms != null ? " · " + item.latency_ms + " ms" : ""))),
+      emptyItem("No monitored services configured."));
+    const changes = events.filter(e => !e.service.startsWith("device:")).slice(-20).reverse();
+    fill($("serviceEvents"), changes.map(e => h("li", null, fmt(e.ts) + " · " + e.service + " → " + e.status)),
+      emptyItem("No recent service status changes."));
+  }
+
+  function renderTasks(tasks) {
+    const transitions = (info && info.task_transitions) || {};
+    const rows = tasks.map(task => {
+      const managed = (task.idempotency_key || "").startsWith(REPOSITORY_TASK_PREFIX);
+      const next = transitions[task.status] || [];
+      let control;
+      if (managed) control = h("span", { class: "muted" }, badge(task.status), " managed by analysis");
+      else if (!next.length) control = badge(task.status);
+      else {
+        const select = h("select", { "aria-label": "Status for task " + task.id },
+          h("option", { value: task.status, selected: true }, task.status.replaceAll("_", " ")),
+          next.map(state => h("option", { value: state }, state.replaceAll("_", " "))));
+        select.addEventListener("change", async () => {
+          select.disabled = true;
+          try { await api("/api/tasks/" + task.id, "PATCH", { status: select.value }); notice("Task updated"); }
+          catch (error) { notice(error.message); }
+          await refresh();
+        });
+        control = select;
+      }
+      return h("tr", null,
+        h("td", { class: "wrap" }, "#" + task.id + " " + task.title), h("td", null, String(task.priority)),
+        h("td", null, control), h("td", null, h("progress", { max: 100, value: task.progress || 0 }), " " + (task.progress || 0) + "%"),
+        h("td", null, task.retry_count + "/" + task.max_retries), h("td", null, fmt(task.updated)),
+        h("td", { class: "wrap" }, task.failure_reason || "—"));
+    });
+    fill($("taskRows"), rows, emptyRow(7, "No tasks assigned."));
+  }
+
+  function renderRepositories() {
+    const configured = info && info.repository_intelligence;
+    setText($("repoStatus"), repositories.length + " repositories registered · " +
+      (configured ? configured.approved_local_roots + " approved local roots, " + configured.approved_github_repositories + " approved GitHub repositories." : ""));
+    const rows = repositories.map(repo => {
+      const busy = ["queued", "running", "cancelling"].includes(repo.analysis_status);
+      const analyze = h("button", { class: "small", type: "button", disabled: busy || !repo.capabilities.includes("analyze") }, "Analyze");
+      analyze.addEventListener("click", async () => {
+        analyze.disabled = true;
+        try { const result = await api("/api/repositories/" + repo.id + "/analyses", "POST"); notice("Analysis " + result.status); }
+        catch (error) { notice(error.message); }
+        await refresh(); await openRepository(repo.id);
+      });
+      const open = h("button", { class: "small", type: "button" }, "Details");
+      open.addEventListener("click", () => openRepository(repo.id));
+      return h("tr", { class: repo.id === selectedRepo ? "selected" : null },
+        h("td", { class: "wrap" }, repo.owner + "/" + repo.name), h("td", null, repo.provider), h("td", null, repo.branch),
+        h("td", null, badge(repo.analysis_status)), h("td", null, fmt(repo.last_inspected)),
+        h("td", null, repo.commit ? repo.commit.slice(0, 12) : "Unknown"), h("td", null, analyze, " ", open));
+    });
+    fill($("repoRows"), rows, emptyRow(7, "No repositories registered."));
+  }
+
+  async function openRepository(id) {
+    selectedRepo = id; selectedAnalysis = null;
+    $("repoDetail").hidden = false;
+    renderRepositories();
+    await loadRepositoryDetail();
+  }
+
+  async function loadRepositoryDetail() {
+    clearTimeout(repoTimer);
+    if (!selectedRepo) return;
+    const current = generation, repoId = selectedRepo;
+    try {
+      const analyses = await api("/api/repositories/" + repoId + "/analyses");
+      if (current !== generation || repoId !== selectedRepo) return;
+      const repo = repositories.find(r => r.id === repoId);
+      setText($("repoDetailTitle"), "Analyses · " + (repo ? repo.owner + "/" + repo.name : repoId));
+      renderAnalyses(analyses);
+      const completed = analyses.filter(a => a.status === "completed");
+      if (!selectedAnalysis || !completed.some(a => a.id === selectedAnalysis)) selectedAnalysis = completed.length ? completed[0].id : null;
+      renderCompareChoices(completed);
+      await loadReport();
+      if (analyses.some(a => ["queued", "running"].includes(a.status))) repoTimer = setTimeout(async () => { await refresh(); await loadRepositoryDetail(); }, 2000);
+    } catch (error) { if (current === generation) notice(error.message); }
+  }
+
+  function renderAnalyses(analyses) {
+    const rows = analyses.map(a => {
+      const actions = [];
+      if (a.status === "completed") {
+        const view = h("button", { class: "small", type: "button" }, "View report");
+        view.addEventListener("click", async () => { selectedAnalysis = a.id; await loadReport(); });
+        actions.push(view);
+      }
+      if (["queued", "running"].includes(a.status) && !a.cancel_requested) {
+        const cancel = h("button", { class: "small", type: "button" }, "Cancel");
+        cancel.addEventListener("click", async () => {
+          cancel.disabled = true;
+          try { const result = await api("/api/repository-analyses/" + a.id + "/cancel", "POST"); notice("Analysis " + result.status); }
+          catch (error) { notice(error.message); }
+          await refresh(); await loadRepositoryDetail();
+        });
+        actions.push(cancel);
+      }
+      const result = a.error ? a.error : a.failure_code ? a.failure_code : a.status === "completed" ? "Report available" : "—";
+      return h("tr", { class: a.id === selectedAnalysis ? "selected" : null },
+        h("td", null, fmt(a.started || a.created)), h("td", null, badge(a.cancel_requested && a.status === "running" ? "cancelling" : a.status)),
+        h("td", null, h("progress", { max: 100, value: a.progress || 0 }), " " + (a.progress || 0) + "%"),
+        h("td", null, a.attempt + "/" + a.max_attempts), h("td", { class: "wrap" }, result), h("td", null, actions));
+    });
+    fill($("analysisRows"), rows, emptyRow(6, "No analyses yet. Use Analyze to queue one."));
+  }
+
+  function renderCompareChoices(completed) {
+    const ids = completed.map(a => a.id);
+    const kept = [$("compareBefore").value, $("compareAfter").value];
+    const keep = kept[0] !== kept[1] && kept.every(id => ids.includes(id));
+    for (const select of [$("compareBefore"), $("compareAfter")]) {
+      select.replaceChildren(...completed.map(a => h("option", { value: a.id }, fmt(a.finished || a.created) + " · " + a.id.slice(0, 8))));
+    }
+    // Analyses are listed newest first: default to oldest → newest unless the operator chose a pair.
+    $("compareBefore").value = keep ? kept[0] : ids[ids.length - 1] || "";
+    $("compareAfter").value = keep ? kept[1] : ids[0] || "";
+  }
+
+  async function loadReport() {
+    const summary = $("reportSummary");
+    if (!selectedAnalysis) {
+      setText(summary, "No completed analysis available.");
+      fill($("findingRows"), [], emptyRow(7, "No findings to display."));
+      return;
+    }
+    const current = generation, analysisId = selectedAnalysis;
+    try {
+      const report = await api("/api/repository-analyses/" + analysisId + "/report");
+      if (current !== generation || analysisId !== selectedAnalysis) return;
+      renderReport(report);
+    } catch (error) { if (current === generation) { setText(summary, error.message); fill($("findingRows"), [], emptyRow(7, "No findings to display.")); } }
+  }
+
+  function renderReport(report) {
+    const a = report.analysis || {}, findings = report.findings || [], lifecycle = report.lifecycle || {};
+    const bySeverity = { high: 0, medium: 0, low: 0 };
+    for (const f of findings) bySeverity[f.severity] = (bySeverity[f.severity] || 0) + 1;
+    const limits = (a.limits_hit || []).length ? a.limits_hit.join(", ") : "none";
+    const list = (title, items) => items && items.length ? h("div", null, h("h3", null, title), h("ul", { class: "clean" }, items.map(i => h("li", null, String(i))))) : null;
+    $("reportSummary").replaceChildren(
+      h("dl", null,
+        h("dt", null, "Findings"), h("dd", null, findings.length + " (high " + bySeverity.high + ", medium " + bySeverity.medium + ", low " + bySeverity.low + ")"),
+        h("dt", null, "Lifecycle"), h("dd", null, (lifecycle.new || []).length + " new · " + (lifecycle.persistent || []).length + " persistent · " + (lifecycle.resolved || []).length + " resolved · " + (lifecycle.not_detected || []).length + " not detected"),
+        h("dt", null, "Files inspected"), h("dd", null, a.files_inspected + " (" + a.files_skipped + " skipped, " + a.directories_inspected + " directories)"),
+        h("dt", null, "Limits hit"), h("dd", null, limits),
+        h("dt", null, "Cache"), h("dd", null, a.cache_hit ? "Reused cached analysis" : "Fresh analysis"),
+        h("dt", null, "Duration"), h("dd", null, a.duration_seconds + " s · analyzer v" + a.analyzer_version),
+        h("dt", null, "Content digest"), h("dd", null, a.content_digest || "Not available")),
+      list("Prioritized recommendations", (report.prioritized_recommendations || []).slice(0, 5)),
+      list("Unknowns and limitations", report.unknowns_and_limitations));
+    const status = new Map();
+    for (const f of lifecycle.new || []) status.set(f.fingerprint, "new");
+    for (const p of lifecycle.persistent || []) status.set(p.finding.fingerprint, p.severity_changed ? "persistent (was " + p.previous_severity + ")" : "persistent");
+    const order = { high: 0, medium: 1, low: 2 };
+    const rows = findings.slice().sort((x, y) => (order[x.severity] ?? 3) - (order[y.severity] ?? 3)).map(f => h("tr", null,
+      h("td", null, badge(f.severity)), h("td", null, f.category),
+      h("td", { class: "wrap" }, f.file ? f.file + (f.start_line ? ":" + f.start_line : "") : "Repository"),
+      h("td", { class: "wrap" }, f.description, h("br"), h("small", { class: "muted" }, f.evidence)),
+      h("td", null, Math.round(f.confidence * 100) + "%"), h("td", null, status.get(f.fingerprint) || "—"),
+      h("td", { class: "wrap" }, f.remediation)));
+    fill($("findingRows"), rows, emptyRow(7, "No findings in this analysis."));
+  }
+
+  function renderComparison(result) {
+    const box = $("compareResult");
+    if (!result.comparable) { setText(box, "Not comparable: " + (result.reason || "unknown reason")); return; }
+    const section = (title, items, describe) => h("div", null, h("h3", null, title + " (" + items.length + ")"),
+      items.length ? h("ul", { class: "clean" }, items.map(item => h("li", null, describe(item)))) : h("p", { class: "muted" }, "None"));
+    const label = f => (f.file || "Repository") + " — " + f.description;
+    box.replaceChildren(
+      section("New", result.new_findings, f => [badge(f.severity), " " + label(f)]),
+      section("Persistent", result.persistent_findings, p => [badge(p.finding.severity), " " + label(p.finding) + (p.severity_changed ? " (was " + p.previous_severity + ")" : "")]),
+      section("Resolved (verified)", result.resolved_findings, f => [badge(f.previous_severity), " " + label(f)]),
+      section("Not detected (resolution unverified)", result.not_detected_findings, f => [badge(f.previous_severity), " " + label(f)]));
+  }
+
+  async function refresh() {
+    if (!token || refreshing) return;
+    refreshing = true;
+    const current = generation;
+    try {
+      const [status, infoData, tasks, deviceItems, latest, repoItems] = await Promise.all([
+        api("/api/status"), api("/api/info"), api("/api/tasks"), api("/api/devices"),
+        api("/api/events/latest"), api("/api/repositories")]);
+      const events = await api("/api/events?after=" + Math.max(0, latest.id - 100));
+      if (current !== generation) return;
+      info = infoData; devices = deviceItems; repositories = repoItems;
+      setText($("sideVersion"), "v" + status.version);
+      setText($("connection"), "Connected · v" + status.version);
+      renderOverview(status, tasks, events);
+      renderDevices(); renderServices(status, events); renderTasks(tasks); renderRepositories();
+      setText($("aiState"), status.ai_configured ? "Local model configured. Responses are generated text, not verified operational data." : "Local model not configured.");
+      const settings = [["Application", "Terra v" + status.version], ["API status", "Online"],
+        ["Polling interval", status.interval_seconds + " seconds"], ["AI provider", status.ai_configured ? "Configured" : "Unavailable"],
+        ["Enrolled devices", String(devices.length)], ["Repository roots approved", String(info.repository_intelligence.approved_local_roots)],
+        ["GitHub repositories approved", String(info.repository_intelligence.approved_github_repositories)], ["Storage", "Local SQLite"]];
+      $("settingsData").replaceChildren(...settings.flatMap(([label, value]) => [h("dt", { class: "muted" }, label), h("dd", null, value)]));
+    } catch (error) { if (current === generation) { setText($("connection"), "Disconnected"); notice(error.message); } }
+    finally { refreshing = false; }
+  }
+
+  $("loginForm").addEventListener("submit", async event => {
+    event.preventDefault(); generation++;
+    const current = generation;
+    token = $("token").value; $("token").value = "";
+    try {
+      await api("/api/info");
+      if (current !== generation) return;
+      $("login").hidden = true; $("app").hidden = false; notice("Connected");
+      await refresh();
+    } catch (error) { if (current === generation) disconnect(); notice(error.message); }
+  });
+  $("logout").addEventListener("click", () => { disconnect(); notice("Disconnected"); });
+  $("taskForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+      await api("/api/tasks", "POST", { title: $("task").value, priority: Number($("taskPriority").value) || 0 });
+      $("task").value = ""; notice("Task added"); await refresh();
+    } catch (error) { notice(error.message); }
+  });
+  function syncProviderFields() { $("repoPath").hidden = $("repoProvider").value !== "local"; }
+  $("repoProvider").addEventListener("change", syncProviderFields); syncProviderFields();
+  $("repoForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const provider = $("repoProvider").value;
+    const body = { owner: $("repoOwner").value, name: $("repoName").value, provider, branch: $("repoBranch").value };
+    if (provider === "local") body.local_path = $("repoPath").value;
+    try {
+      await api("/api/repositories", "POST", body);
+      for (const id of ["repoOwner", "repoName", "repoPath"]) $(id).value = "";
+      notice("Repository registered"); await refresh();
+    } catch (error) { notice(error.message); }
+  });
+  $("compareForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const before = $("compareBefore").value, after = $("compareAfter").value;
+    if (!before || !after) { setText($("compareResult"), "At least one completed analysis is required."); return; }
+    try { renderComparison(await api("/api/repositories/" + selectedRepo + "/compare?before=" + encodeURIComponent(before) + "&after=" + encodeURIComponent(after))); }
+    catch (error) { setText($("compareResult"), error.message); }
+  });
+  $("chatForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (sending) return;
+    sending = true;
+    const current = generation;
+    $("send").disabled = true; setText($("reply"), "Waiting for local model…");
+    try { const result = await api("/api/chat", "POST", { message: $("message").value }); if (current === generation) setText($("reply"), result.reply); }
+    catch (error) { if (current === generation) setText($("reply"), error.message); }
+    finally { sending = false; if (current === generation) $("send").disabled = false; }
+  });
+  setInterval(refresh, 10000);
+  </script>
+</body>
+</html>
