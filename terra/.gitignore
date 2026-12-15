@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.agent-venv/
+.env
+data/
+*.db
+*.db-shm
+*.db-wal

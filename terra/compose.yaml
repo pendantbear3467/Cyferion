@@ -1,0 +1,23 @@
+services:
+  terra:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      - TERRA_TOKEN=${TERRA_TOKEN:?Set TERRA_TOKEN}
+      - TERRA_DEVICE_KEYS
+      - TERRA_DEVICE_TIMEOUT
+      - TERRA_SERVICES
+      - TERRA_MODEL
+      - TERRA_OLLAMA_URL
+    volumes:
+      - terra_data:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    pids_limit: 128
+    mem_limit: 512m
+volumes:
+  terra_data:
