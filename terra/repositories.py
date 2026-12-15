@@ -659,6 +659,15 @@ def require_capability(repo_row, capability: str) -> None:
         raise HTTPException(403, f"Repository capability '{capability}' is not granted")
 
 
+def analysis_repository(conn, repo_id: str):
+    repository = conn.execute(
+        "SELECT capabilities FROM repositories WHERE id=?", (repo_id,)
+    ).fetchone()
+    if not repository:
+        raise HTTPException(404, "Unknown repository")
+    return repository
+
+
 def _is_reparse_point(path: Path) -> bool:
     try:
         if path.is_symlink():
@@ -825,7 +834,9 @@ def inspect_files(repo_path: Path, should_cancel=lambda: False) -> dict:
                         skipped_files += 1
                     continue
                 try:
-                    entry_stat = entry.stat(follow_symlinks=False)
+                    # DirEntry.stat() reports st_dev/st_ino as 0 on Windows, which never
+                    # matches the later Path.stat() used by the snapshot checks; use lstat.
+                    entry_stat = os.lstat(entry.path)
                 except OSError:
                     skipped_files += 1
                     continue
@@ -957,6 +968,10 @@ def analyze_repository(app, db, repo_row: dict, should_cancel=lambda: False, pro
         commit = provider.inspect_commit(path)
         recent = provider.recent_changes(path)
     else:
+        if f"{repo_row['owner']}/{repo_row['name']}".casefold() not in app.state.github_repositories:
+            raise AnalysisProviderError(
+                "repository_path_denied", "GitHub repository is no longer approved"
+            )
         github_intelligence = app.state.github_provider.inspect(
             repo_row["owner"], repo_row["name"], repo_row["branch"],
             should_cancel, progress,
@@ -1352,6 +1367,8 @@ def install_repository_routes(app, db, authorize):
         validate_analysis_id(analysis_id)
         with db(app) as conn:
             row = conn.execute("SELECT * FROM repository_analyses WHERE id=?", (analysis_id,)).fetchone()
+            if row:
+                require_capability(analysis_repository(conn, row["repository_id"]), "inspect")
         if not row:
             raise HTTPException(404, "Unknown analysis")
         return dict(row)
@@ -1414,9 +1431,11 @@ def install_repository_routes(app, db, authorize):
         validate_analysis_id(analysis_id)
         with db(app) as conn:
             row = conn.execute(
-                "SELECT report_json FROM repository_report_history WHERE analysis_id=?",
+                "SELECT repository_id,report_json FROM repository_report_history WHERE analysis_id=?",
                 (analysis_id,),
             ).fetchone()
+            if row:
+                require_capability(analysis_repository(conn, row["repository_id"]), "report")
         if not row:
             raise HTTPException(404, "Analysis report not found")
         return json.loads(row["report_json"])
@@ -1427,6 +1446,12 @@ def install_repository_routes(app, db, authorize):
         validate_analysis_id(before)
         validate_analysis_id(after)
         with db(app) as conn:
+            repository = conn.execute(
+                "SELECT capabilities FROM repositories WHERE id=?", (repo_id,)
+            ).fetchone()
+            if not repository:
+                raise HTTPException(404, "Unknown repository")
+            require_capability(repository, "report")
             reports = conn.execute(
                 """SELECT analysis_id,report_json,config_version FROM repository_report_history
                 WHERE repository_id=? AND analysis_id IN (?,?)""",
@@ -1441,6 +1466,9 @@ def install_repository_routes(app, db, authorize):
         new_report = json.loads(by_id[after]["report_json"])
         old_items = {item["fingerprint"]: item for item in old_report.get("findings", [])}
         new_items = {item["fingerprint"]: item for item in new_report.get("findings", [])}
+        # The stored lifecycle only describes the change from the immediately preceding
+        # analysis, so derive resolution from the two requested reports instead.
+        resolved, not_detected = classify_missing_findings(old_items, new_items, new_report)
         return {
             "comparable": True,
             "before": before,
@@ -1454,8 +1482,8 @@ def install_repository_routes(app, db, authorize):
                 }
                 for key, item in new_items.items() if key in old_items
             ],
-            "resolved_findings": new_report.get("lifecycle", {}).get("resolved", []),
-            "not_detected_findings": new_report.get("lifecycle", {}).get("not_detected", []),
+            "resolved_findings": resolved,
+            "not_detected_findings": not_detected,
         }
 
     @app.post("/api/repository-analyses/{analysis_id}/cancel", dependencies=[Depends(authorize)])
@@ -1634,6 +1662,37 @@ def prune_analysis_history(conn, repository_id: str) -> None:
         )
 
 
+def classify_missing_findings(old: dict, current: dict, report: dict) -> tuple[list, list]:
+    """Split findings present in `old` but absent from `current` into verified-resolved
+    and not-detected, judged by the scope of the newer `report`."""
+    analyzed_paths = set(report["analysis"].get("analyzed_paths", []))
+    complete_scope = not report["analysis"].get("limits_hit")
+    resolved = []
+    not_detected = []
+    for fingerprint, prior in old.items():
+        if fingerprint in current:
+            continue
+        item = {
+            "fingerprint": fingerprint,
+            "file": prior.get("file"),
+            "category": prior["category"],
+            "description": prior["description"],
+            "previous_severity": prior["severity"],
+        }
+        if complete_scope and prior.get("file") and prior["file"] in analyzed_paths:
+            item["status"] = "resolved"
+            item["evidence"] = (
+                "The same file was read in full under the same analyzer version, "
+                "and the prior deterministic rule did not match."
+            )
+            resolved.append(item)
+        else:
+            item["status"] = "not_detected"
+            item["evidence"] = "The current scan did not confirm this finding; resolution is unverified."
+            not_detected.append(item)
+    return resolved, not_detected
+
+
 def apply_revision_comparison(app, db, analysis_id: str, report: dict) -> None:
     repo_id = report["repository_overview"]["id"]
     with db(app) as conn:
@@ -1670,31 +1729,7 @@ def apply_revision_comparison(app, db, analysis_id: str, report: dict) -> None:
                 "severity_changed": prior["severity"] != item["severity"],
                 "previous_severity": prior["severity"],
             })
-    previous_paths = set(report["analysis"].get("analyzed_paths", []))
-    complete_scope = not report["analysis"].get("limits_hit")
-    resolved = []
-    not_detected = []
-    for fingerprint, prior in old.items():
-        if fingerprint in current:
-            continue
-        item = {
-            "fingerprint": fingerprint,
-            "file": prior["file"],
-            "category": prior["category"],
-            "description": prior["description"],
-            "previous_severity": prior["severity"],
-        }
-        if complete_scope and prior["file"] and prior["file"] in previous_paths:
-            item["status"] = "resolved"
-            item["evidence"] = (
-                "The same file was read in full under the same analyzer version, "
-                "and the prior deterministic rule did not match."
-            )
-            resolved.append(item)
-        else:
-            item["status"] = "not_detected"
-            item["evidence"] = "The current scan did not confirm this finding; resolution is unverified."
-            not_detected.append(item)
+    resolved, not_detected = classify_missing_findings(old, current, report)
     report["analysis"]["previous_analysis_id"] = previous["id"] if previous else None
     report["lifecycle"] = {
         "new": new_findings,

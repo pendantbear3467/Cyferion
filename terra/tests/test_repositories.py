@@ -5,6 +5,7 @@ import threading
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -24,6 +25,19 @@ from repositories import (
     inspect_files,
     LocalGitProvider,
 )
+
+
+def make_link(link: Path, target: Path, directory: bool = False) -> None:
+    """Create a symlink; on Windows fall back to a junction for directories and
+    skip when the process lacks the symlink privilege (WinError 1314)."""
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except OSError as exc:
+        if directory and os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+            return
+        raise unittest.SkipTest(f"Symbolic links are unavailable here: {exc}") from exc
 
 
 class RepositoryTests(unittest.TestCase):
@@ -149,7 +163,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
         escape = self.root / "escape"
-        escape.symlink_to(outside, target_is_directory=True)
+        make_link(escape, outside, directory=True)
         symlink = self.client.post("/api/repositories", headers=self.auth, json={
             "owner": "owner",
             "name": "escape",
@@ -409,7 +423,7 @@ class RepositoryTests(unittest.TestCase):
         outside = Path(self.temp.name) / "outside-secret.py"
         outside.write_text("password='123456789012345678901234'\n", encoding="utf-8")
         link = self.repo / "linked.py"
-        link.symlink_to(outside)
+        make_link(link, outside)
         from repositories import analyze_repository
         report = analyze_repository(app, db, {
             "id": "b" * 24,
@@ -746,7 +760,7 @@ class RepositoryTests(unittest.TestCase):
         conn.close()
         app.state.db = old_db
         init_db(app)
-        with sqlite3.connect(old_db) as conn:
+        with closing(sqlite3.connect(old_db)) as conn:
             row = conn.execute(
                 "SELECT id,title,status,priority,retry_count FROM tasks"
             ).fetchone()
@@ -754,14 +768,134 @@ class RepositoryTests(unittest.TestCase):
 
     def test_failed_migration_rolls_back_without_dropping_legacy_table(self):
         broken_db = Path(self.temp.name) / "broken.db"
-        with sqlite3.connect(broken_db) as conn:
+        with closing(sqlite3.connect(broken_db)) as conn:
             conn.execute("CREATE TABLE tasks(id INTEGER PRIMARY KEY, title TEXT)")
             conn.execute("INSERT INTO tasks VALUES(1,'preserve')")
+            conn.commit()
         fake = SimpleNamespace(state=SimpleNamespace(db=broken_db))
         with self.assertRaises(RuntimeError):
             init_db(fake)
-        with sqlite3.connect(broken_db) as conn:
+        with closing(sqlite3.connect(broken_db)) as conn:
             self.assertEqual(conn.execute("SELECT title FROM tasks WHERE id=1").fetchone()[0], "preserve")
+
+
+    def register_local(self, name="sample"):
+        response = self.client.post("/api/repositories", headers=self.auth, json={
+            "owner": "owner", "name": name, "provider": "local",
+            "branch": "main", "local_path": str(self.repo),
+        })
+        self.assertEqual(response.status_code, 201)
+        return response.json()["id"]
+
+    def run_analysis(self, repo_id, expect="completed"):
+        response = self.client.post(f"/api/repositories/{repo_id}/analyses", headers=self.auth)
+        self.assertEqual(response.status_code, 202)
+        analysis_id = response.json()["id"]
+        for _ in range(200):
+            current = self.client.get(
+                f"/api/repository-analyses/{analysis_id}", headers=self.auth
+            ).json()
+            if current["status"] in ("completed", "failed", "cancelled"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(current["status"], expect, current)
+        return analysis_id, current
+
+    def test_file_signatures_match_later_path_stat(self):
+        # Regression: DirEntry.stat() reports st_dev/st_ino as 0 on Windows, so signatures
+        # recorded during the scan never matched the later Path.stat() and disabled caching.
+        from repositories import filesystem_snapshot_stable
+        inventory = inspect_files(self.repo)
+        self.assertTrue(inventory["file_signatures"])
+        for rel, signature in inventory["file_signatures"].items():
+            current = (self.repo / rel).stat(follow_symlinks=False)
+            self.assertEqual(signature[:2], (current.st_dev, current.st_ino))
+            self.assertTrue(current.st_ino)
+        self.assertTrue(filesystem_snapshot_stable(self.repo, inventory))
+
+    def test_nonadjacent_comparison_reports_resolved_findings(self):
+        # Regression: resolved findings were copied from the newer report's lifecycle, which
+        # only describes the change from the immediately preceding analysis.
+        repo_id = self.register_local()
+        first, _ = self.run_analysis(repo_id)
+        (self.repo / "main.py").write_text("print('hello')\n", encoding="utf-8")
+        second, _ = self.run_analysis(repo_id)
+        (self.repo / "notes.txt").write_text("unrelated change\n", encoding="utf-8")
+        third, _ = self.run_analysis(repo_id)
+
+        def compare(before, after):
+            response = self.client.get(
+                f"/api/repositories/{repo_id}/compare?before={before}&after={after}",
+                headers=self.auth,
+            )
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        adjacent = compare(first, second)
+        nonadjacent = compare(first, third)
+        later = compare(second, third)
+        self.assertTrue(adjacent["resolved_findings"])
+        self.assertEqual(
+            {item["fingerprint"] for item in nonadjacent["resolved_findings"]},
+            {item["fingerprint"] for item in adjacent["resolved_findings"]},
+        )
+        self.assertEqual(later["resolved_findings"], [])
+        self.assertTrue(all(item["status"] == "resolved" for item in nonadjacent["resolved_findings"]))
+        resolved = {item["fingerprint"] for item in nonadjacent["resolved_findings"]}
+        self.assertFalse(
+            resolved & {item["finding"]["fingerprint"] for item in nonadjacent["persistent_findings"]}
+        )
+
+    def test_comparison_rejects_analysis_from_another_repository(self):
+        repo_id = self.register_local()
+        analysis_id, _ = self.run_analysis(repo_id)
+        other = "f" * 24
+        response = self.client.get(
+            f"/api/repositories/{other}/compare?before={analysis_id}&after={analysis_id}",
+            headers=self.auth,
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_report_endpoints_enforce_repository_capabilities(self):
+        repo_id = self.register_local()
+        analysis_id, _ = self.run_analysis(repo_id)
+        urls = {
+            "report": [
+                f"/api/repository-analyses/{analysis_id}/report",
+                f"/api/repositories/{repo_id}/compare?before={analysis_id}&after={analysis_id}",
+            ],
+            "inspect": [f"/api/repository-analyses/{analysis_id}"],
+        }
+        for granted in ("report", "inspect"):
+            with db(app) as conn:
+                conn.execute(
+                    "UPDATE repositories SET capabilities=? WHERE id=?",
+                    (json.dumps(["analyze", granted]), repo_id),
+                )
+            for required, endpoints in urls.items():
+                for url in endpoints:
+                    expected = 200 if required == granted else 403
+                    self.assertEqual(
+                        self.client.get(url, headers=self.auth).status_code, expected, url
+                    )
+
+    def test_revoked_github_approval_blocks_analysis(self):
+        response = self.client.post("/api/repositories", headers=self.auth, json={
+            "owner": "owner", "name": "approved", "provider": "github", "branch": "main",
+        })
+        self.assertEqual(response.status_code, 201)
+        repo_id = response.json()["id"]
+        with patch.object(app.state.github_provider, "inspect") as inspect_remote:
+            app.state.github_repositories = set()
+            _, result = self.run_analysis(repo_id, expect="failed")
+        inspect_remote.assert_not_called()
+        self.assertIn("no longer approved", json.dumps(result))
+
+    def test_revoked_local_root_blocks_analysis(self):
+        repo_id = self.register_local()
+        app.state.repository_roots = []
+        _, result = self.run_analysis(repo_id, expect="failed")
+        self.assertIn("outside approved roots", json.dumps(result))
 
 
 if __name__ == "__main__":
