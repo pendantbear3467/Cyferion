@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terra | Operations</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101820;color:#e5edf2}
+body{max-width:860px;margin:auto;padding:24px 16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+h1{font-size:2rem;margin:0;letter-spacing:.08em;color:#7edfc8}
+h2{font-size:1.15rem;margin-top:0} p{line-height:1.5}
+section{background:#192731;border:1px solid #344854;border-radius:12px;padding:16px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.metric{padding:12px;background:#111d25;border-radius:8px}
+.metric strong{display:block;font-size:1.7rem;margin:6px 0}
+small,.muted{color:#aabdc8}
+input,textarea,select,button{font:inherit;padding:10px;border-radius:7px;border:1px solid #526975;background:#111d25;color:inherit;max-width:100%;box-sizing:border-box}
+button{background:#2e7268;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+form{display:flex;gap:8px;flex-wrap:wrap}input,textarea{flex:1;min-width:120px}
+textarea{width:100%;resize:vertical}li{margin:8px 0;overflow-wrap:anywhere}
+.task{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;flex-wrap:wrap}
+.task span{flex:1;min-width:120px;overflow-wrap:anywhere}
+#reply{white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div><h1>TERRA</h1><small>Personal operations assistant · v0.1</small></div><button id="logout" hidden>Disconnect</button></header>
+<section id="login"><h2>Connect to Terra</h2><form id="loginForm"><input id="token" type="password" autocomplete="off" placeholder="Operator API token" aria-label="Operator API token" required><button>Connect</button></form><p class="muted">Use only on a trusted private connection. No token is stored in your browser.</p></section>
+<p id="notice" role="status" aria-live="polite"></p>
+<main id="main" hidden>
+<section><h2>System telemetry</h2><p id="stamp" class="muted">Waiting for first sample…</p><div class="grid">
+<div class="metric">CPU<strong id="cpu">—</strong></div>
+<div class="metric">RAM<strong id="ram">—</strong></div>
+<div class="metric">Disk<strong id="disk">—</strong></div></div>
+<p class="muted">Metrics are from Terra's runtime environment.</p></section>
+<section><h2>Monitored services</h2><ul id="services"></ul><h3>Recent status changes</h3><ul id="events"></ul></section>
+<section><h2>Assigned tasks</h2><form id="taskForm"><input id="task" maxlength="500" placeholder="What should Terra track?" aria-label="Task description" required><button>Add task</button></form><div id="tasks"></div></section>
+<section><h2>Ask Terra</h2><p id="aiState" class="muted"></p><form id="chatForm"><textarea id="message" maxlength="4000" rows="3" placeholder="Ask the configured local model" aria-label="Message" required></textarea><button id="send">Send</button></form><p id="reply" aria-live="polite"></p></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let token = "", generation = 0, refreshing = false;
+function notice(message){ $("notice").textContent = message; }
+function disconnect(){ generation++; token=""; $("token").value=""; $("main").hidden=true; $("login").hidden=false; $("logout").hidden=true; $("reply").textContent=""; $("message").value=""; $("task").value=""; for(const id of ["tasks","services","events"]) $(id).replaceChildren(); for(const id of ["cpu","ram","disk"]) $(id).textContent="—"; }
+async function api(path, method="GET", data){
+ const current = generation;
+ const response = await fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data===undefined?undefined:JSON.stringify(data),cache:"no-store"});
+ if(current!==generation) throw new Error("Session changed");
+ if(response.status===401){disconnect();throw new Error("Invalid or expired token");}
+ if(!response.ok) throw new Error("Request failed ("+response.status+")");
+ return response.json();
+}
+function list(id,values){const parent=$(id);parent.replaceChildren();for(const value of values){const li=document.createElement("li");li.textContent=value;parent.append(li);}}
+function renderTasks(tasks){
+ const root=$("tasks");root.replaceChildren();
+ for(const task of tasks){
+  const line=document.createElement("div");line.className="task";
+  const name=document.createElement("span");name.textContent="#"+task.id+" "+task.title;
+  const select=document.createElement("select");select.setAttribute("aria-label","Status for task "+task.id);
+  for(const state of ["pending","in_progress","done"]){const option=document.createElement("option");option.value=state;option.textContent=state.replace("_"," ");select.append(option);}
+  select.value=task.status;
+  select.addEventListener("change",async()=>{select.disabled=true;try{await api("/api/tasks/"+task.id,"PATCH",{status:select.value});notice("Task updated");}catch(e){notice(e.message);select.value=task.status;}finally{select.disabled=false;}});
+  line.append(name,select);root.append(line);
+ }
+ if(!tasks.length)root.textContent="No tasks assigned.";
+}
+async function refresh(){
+ if(!token||refreshing)return;
+ refreshing=true;const current=generation;
+ try{
+  const [status,tasks,latest]=await Promise.all([api("/api/status"),api("/api/tasks"),api("/api/events/latest")]);
+  const recent=await api("/api/events?after="+Math.max(0,latest.id-10));
+  if(current!==generation)return;
+  const s=status.sample;
+  for(const [id,key] of [["cpu","cpu_percent"],["ram","ram_percent"],["disk","disk_percent"]])$(id).textContent=s?s[key]+"%":"—";
+  $("stamp").textContent=s?"Last sample: "+new Date(s.ts*1000).toLocaleString():"Waiting for first sample…";
+  const services=s?Object.entries(s.services).map(([n,v])=>n+" — "+v.status+(v.http?" (HTTP "+v.http+")":"")):[];
+  list("services",services.length?services:["No service samples yet."]);
+  list("events",recent.length?recent.reverse().map(e=>new Date(e.ts*1000).toLocaleString()+" · "+e.service+" → "+e.status):["No changes recorded."]);
+  if(!document.activeElement?.matches("#tasks select"))renderTasks(tasks);
+  $("aiState").textContent=status.ai_configured?"Local model configured; no action tools.":"Local model not configured.";
+  $("send").disabled=!status.ai_configured||sending;
+ }catch(e){if(current===generation)notice(e.message);}
+ finally{refreshing=false;}
+}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();generation++;const current=generation;token=$("token").value;$("token").value="";try{await api("/api/status");if(current!==generation)return;$("main").hidden=false;$("login").hidden=true;$("logout").hidden=false;notice("Connected");await refresh();}catch(e){if(current===generation)disconnect();notice(e.message);}});
+$("logout").addEventListener("click",()=>{disconnect();notice("Disconnected");});
+$("taskForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/tasks","POST",{title:$("task").value});$("task").value="";notice("Task added");await refresh();}catch(e){notice(e.message);}});
+let sending=false;
+$("chatForm").addEventListener("submit",async e=>{e.preventDefault();if(sending)return;sending=true;const current=generation;$("send").disabled=true;$("reply").textContent="Waiting for local model…";try{const result=await api("/api/chat","POST",{message:$("message").value});if(current===generation)$("reply").textContent=result.reply;}catch(e){if(current===generation)$("reply").textContent=e.message;}finally{sending=false;if(current===generation)$("send").disabled=false;}});
+setInterval(refresh,10000);
+</script>
+</body></html>
