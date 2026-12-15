@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
 import pg from 'pg';
+import Stripe from 'stripe';
 import { readConfig } from './config.js';
 import { applyMigrations } from './migrate.js';
 import { createCsrfToken, isValidCsrfToken } from './security.js';
@@ -53,6 +54,111 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
     windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false,
     skip: (req) => ['/health', '/ready'].includes(req.path),
   }));
+  app.post('/webhooks/stripe', express.raw({ type: 'application/json', limit: '1mb' }), asyncRoute(async (req, res) => {
+    const secret = String(process.env.STRIPE_SECRET_KEY || '').trim();
+    const webhookSecret = String(process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+    if (!secret) return res.status(501).json({ error: 'stripe_not_configured' });
+    if (!webhookSecret) return res.status(501).json({ error: 'stripe_webhook_not_configured' });
+    const signature = req.get('Stripe-Signature');
+    if (!signature) return res.status(400).json({ error: 'missing_signature' });
+
+    let event;
+    try {
+      event = new Stripe(secret).webhooks.constructEvent(req.body, signature, webhookSecret);
+    } catch {
+      return res.status(400).json({ error: 'invalid_signature' });
+    }
+
+    await transaction(pool, async (client) => {
+      await client.query(
+        `insert into events_inbox (stripe_event_id, type) values ($1, $2)
+         on conflict (stripe_event_id) do nothing`,
+        [event.id, event.type]
+      );
+      const inbox = await client.query(
+        'select processed_at from events_inbox where stripe_event_id = $1 for update',
+        [event.id]
+      );
+      if (inbox.rows[0]?.processed_at) return;
+
+      const object = event.data?.object || {};
+      if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type)
+          && ['paid', 'no_payment_required'].includes(object.payment_status)) {
+        const sessionId = typeof object.id === 'string' ? object.id : '';
+        const customerId = typeof object.customer === 'string' ? object.customer : object.customer?.id;
+        const subscriptionId = typeof object.subscription === 'string' ? object.subscription : object.subscription?.id;
+        const metadata = object.metadata || {};
+        let orderId = '';
+        const existing = sessionId
+          ? await client.query('select id from orders where stripe_checkout_session_id = $1 for update', [sessionId])
+          : { rows: [] };
+        if (existing.rows.length) {
+          orderId = String(existing.rows[0].id);
+          await client.query(
+            `update orders set status = 'paid', stripe_customer_id = coalesce($2, stripe_customer_id),
+             stripe_subscription_id = coalesce($3, stripe_subscription_id), updated_at = now()
+             where id = $1`,
+            [orderId, customerId || null, subscriptionId || null]
+          );
+        } else if (metadata.userId && metadata.planId && sessionId) {
+          orderId = String(metadata.orderId || crypto.randomUUID());
+          await client.query(
+            `insert into orders (id, user_id, plan_id, region, status, stripe_checkout_session_id, stripe_customer_id, stripe_subscription_id)
+             values ($1, $2, $3, $4, 'paid', $5, $6, $7)
+             on conflict (stripe_checkout_session_id) do nothing`,
+            [orderId, String(metadata.userId), String(metadata.planId), metadata.region || null,
+              sessionId, customerId || null, subscriptionId || null]
+          );
+          const created = await client.query('select id from orders where stripe_checkout_session_id = $1', [sessionId]);
+          orderId = created.rows[0] ? String(created.rows[0].id) : '';
+        }
+        if (orderId) {
+          await client.query(
+            `insert into provisioning_jobs (id, kind, order_id, stripe_event_id, status, run_at, payload)
+             values ($1, 'provision', $2, $3, 'queued', now(), $4)
+             on conflict (order_id, kind) where order_id is not null and kind = 'provision' do nothing`,
+            [crypto.randomUUID(), orderId, event.id, JSON.stringify({ provider: 'auto' })]
+          );
+        }
+      } else if (event.type === 'invoice.paid') {
+        const subscriptionId = typeof object.subscription === 'string' ? object.subscription : object.subscription?.id;
+        if (subscriptionId) {
+          const orders = await client.query(
+            "update orders set status = 'paid', updated_at = now() where stripe_subscription_id = $1 returning id",
+            [subscriptionId]
+          );
+          for (const order of orders.rows) {
+            await client.query(
+              `insert into provisioning_jobs (id, kind, order_id, stripe_event_id, status, run_at, payload)
+               values ($1, 'provision', $2, $3, 'queued', now(), $4)
+               on conflict (order_id, kind) where order_id is not null and kind = 'provision' do nothing`,
+              [crypto.randomUUID(), String(order.id), event.id, JSON.stringify({ provider: 'auto' })]
+            );
+          }
+        }
+      } else if (event.type === 'invoice.payment_failed') {
+        const subscriptionId = typeof object.subscription === 'string' ? object.subscription : object.subscription?.id;
+        if (subscriptionId) {
+          await client.query("update orders set status = 'past_due', updated_at = now() where stripe_subscription_id = $1", [subscriptionId]);
+          await client.query(
+            "update servers set status = 'suspended', updated_at = now() where order_id in (select id from orders where stripe_subscription_id = $1)",
+            [subscriptionId]
+          );
+        }
+      } else if (event.type === 'customer.subscription.deleted') {
+        const subscriptionId = typeof object.id === 'string' ? object.id : '';
+        if (subscriptionId) {
+          await client.query("update orders set status = 'canceled', updated_at = now() where stripe_subscription_id = $1", [subscriptionId]);
+        }
+      }
+
+      await client.query(
+        "update events_inbox set processed_at = now(), result = 'ok' where stripe_event_id = $1",
+        [event.id]
+      );
+    });
+    res.json({ received: true });
+  }));
   app.use(express.json({ limit: '64kb', inflate: false }));
   app.use(cookieParser());
   app.use((req, res, next) => {
@@ -90,6 +196,99 @@ export function createApp({ pool, config = readConfig(), logger = console }) {
     }
     return true;
   }
+
+  let stripeClient;
+  const stripe = () => {
+    const secret = String(process.env.STRIPE_SECRET_KEY || '').trim();
+    if (!secret) return null;
+    stripeClient ||= new Stripe(secret);
+    return stripeClient;
+  };
+  app.post('/billing/checkout-session', asyncRoute(async (req, res) => {
+    const userId = await requireAuth(req, res);
+    if (!userId || !requireCsrf(req, res)) return;
+    const client = stripe();
+    if (!client) return res.status(501).json({ error: 'stripe_not_configured' });
+
+    const planId = typeof req.body?.planId === 'string' ? req.body.planId.trim().toLowerCase() : '';
+    const region = typeof req.body?.region === 'string' ? req.body.region.trim().toLowerCase() : '';
+    const priceId = {
+      starter: process.env.STRIPE_PRICE_STARTER,
+      intermediate: process.env.STRIPE_PRICE_INTERMEDIATE,
+      pro: process.env.STRIPE_PRICE_PRO,
+      premium: process.env.STRIPE_PRICE_PREMIUM,
+    }[planId];
+    if (!planId) return res.status(400).json({ error: 'missing_plan' });
+    if (!priceId) return res.status(501).json({ error: 'stripe_price_not_configured' });
+    if (region && !['us-east', 'us-west', 'eu-central', 'asia-pacific', 'uk', 'canada'].includes(region)) {
+      return res.status(400).json({ error: 'invalid_region' });
+    }
+
+    const base = String(process.env.PUBLIC_BASE_URL || config.origins[0]).trim().replace(/\/+$/, '');
+    let parsedBase;
+    try { parsedBase = new URL(base); } catch { return res.status(500).json({ error: 'invalid_public_base_url' }); }
+    if (!['http:', 'https:'].includes(parsedBase.protocol) || (config.production && parsedBase.protocol !== 'https:')) {
+      return res.status(500).json({ error: 'invalid_public_base_url' });
+    }
+
+    try {
+      const user = await pool.query('select email from users where id = $1', [userId]);
+      if (!user.rowCount) return res.status(404).json({ error: 'user_not_found' });
+      const currentCustomer = await pool.query('select stripe_customer_id from billing_customers where user_id = $1', [userId]);
+      let customerId = currentCustomer.rows[0]?.stripe_customer_id;
+      if (!customerId) {
+        const customer = await client.customers.create(
+          { email: String(user.rows[0].email), metadata: { userId } },
+          { idempotencyKey: `cyferion-customer-${userId}` }
+        );
+        customerId = customer.id;
+        await pool.query(
+          'insert into billing_customers (user_id, stripe_customer_id) values ($1, $2) on conflict (user_id) do nothing',
+          [userId, customerId]
+        );
+        const saved = await pool.query('select stripe_customer_id from billing_customers where user_id = $1', [userId]);
+        customerId = saved.rows[0].stripe_customer_id;
+      }
+
+      const orderId = crypto.randomUUID();
+      const session = await client.checkout.sessions.create({
+        mode: 'subscription',
+        customer: customerId,
+        line_items: [{ price: String(priceId).trim(), quantity: 1 }],
+        success_url: `${base}/account/settings?billing=success`,
+        cancel_url: `${base}/server-hosting.html?billing=cancel`,
+        client_reference_id: userId,
+        metadata: { userId, planId, region, orderId },
+      });
+      await pool.query(
+        `insert into orders (id, user_id, plan_id, region, status, stripe_checkout_session_id, stripe_customer_id)
+         values ($1, $2, $3, $4, 'pending', $5, $6)`,
+        [orderId, userId, planId, region || null, session.id, customerId]
+      );
+      res.json({ url: session.url, orderId });
+    } catch {
+      logger.error?.({ event: 'checkout_error', requestId: req.requestId });
+      res.status(500).json({ error: 'checkout_failed' });
+    }
+  }));
+  app.get('/hosting/orders', asyncRoute(async (req, res) => {
+    const userId = await requireAuth(req, res);
+    if (!userId) return;
+    const result = await pool.query(
+      'select id, plan_id, region, status, created_at, updated_at from orders where user_id = $1 order by created_at desc limit 50',
+      [userId]
+    );
+    res.json({ orders: result.rows });
+  }));
+  app.get('/hosting/servers', asyncRoute(async (req, res) => {
+    const userId = await requireAuth(req, res);
+    if (!userId) return;
+    const result = await pool.query(
+      'select id, order_id, provider, name, plan_id, region, ipv4, status, created_at, updated_at from servers where user_id = $1 order by created_at desc limit 50',
+      [userId]
+    );
+    res.json({ servers: result.rows });
+  }));
 
   async function issueSession(client, user) {
     const token = jwt.sign({ sub: user.id, email: user.email }, config.jwtSecret, {

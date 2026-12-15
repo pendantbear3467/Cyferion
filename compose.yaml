@@ -90,6 +90,13 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       # Nginx overwrites forwarded headers; direct API access is not published.
       TRUST_PROXY: 172.30.20.10/32
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8080}"
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_STARTER: ${STRIPE_PRICE_STARTER:-}
+      STRIPE_PRICE_INTERMEDIATE: ${STRIPE_PRICE_INTERMEDIATE:-}
+      STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
+      STRIPE_PRICE_PREMIUM: ${STRIPE_PRICE_PREMIUM:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,6 +107,36 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  provisioner:
+    build:
+      context: ./Cyferion.tech/services/BACKEND-JS
+    command: ["node", "provisioner.js"]
+    environment:
+      NODE_ENV: production
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-cyferion}
+      POSTGRES_USER: ${POSTGRES_USER:-cyferion}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      # Safe default: do not create real infrastructure unless explicitly enabled.
+      PROVISIONER_PROVIDER: "${PROVISIONER_PROVIDER:-mock}"
+      PROVISIONER_POLL_MS: "${PROVISIONER_POLL_MS:-3000}"
+      # DigitalOcean (optional)
+      DIGITALOCEAN_TOKEN: ${DIGITALOCEAN_TOKEN:-}
+      DO_DEFAULT_REGION: ${DO_DEFAULT_REGION:-}
+      DO_IMAGE: ${DO_IMAGE:-}
+      DO_SIZE_STARTER: ${DO_SIZE_STARTER:-}
+      DO_SIZE_INTERMEDIATE: ${DO_SIZE_INTERMEDIATE:-}
+      DO_SIZE_PRO: ${DO_SIZE_PRO:-}
+      DO_SIZE_PREMIUM: ${DO_SIZE_PREMIUM:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [app]
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]

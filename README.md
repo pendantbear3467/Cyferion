@@ -9,7 +9,7 @@ Cyferion is a React website with an Express/PostgreSQL account API and an authen
 - One authenticated, in-memory text-chat room with presence notifications. Messages disappear when the chat service restarts.
 - Container builds, database migrations, health/readiness checks, and optional local monitoring.
 
-Google/Microsoft/Discord sign-in, MFA, password-reset email, chat history/channels, voice/video, payments, server provisioning, Azure storage, and Terra are not implemented. Hosting and dashboard pages are informational. Saved preference flags do not by themselves enable analytics, change browser caching, or manage cookie consent.
+Google/Microsoft/Discord sign-in, MFA, password-reset email, chat history/channels, voice/video, customer-facing payments and server provisioning, Azure storage, and Terra are not available. Hosting and dashboard pages are informational. The repository includes an optional Stripe/provisioning backend foundation that is not exposed through the hosting page. Saved preference flags do not by themselves enable analytics, change browser caching, or manage cookie consent.
 
 ## Architecture
 
@@ -62,6 +62,8 @@ Keep the generated values available when reusing the database volume. Changing `
 | `CLOUDFLARED_TOKEN` | Optional tunnel credential |
 
 Production requires an explicit HTTPS origin list, a stable signing key, and secure cookies. The API rejects unsafe production configuration. The development defaults do not configure public TLS; see the [operations runbook](docs/operations.md) before any external deployment.
+
+The optional billing/provisioning backend uses `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_INTERMEDIATE`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_PREMIUM`, and `PUBLIC_BASE_URL`. Compose starts the worker with `PROVISIONER_PROVIDER=mock`; selecting `digitalocean` also requires `DIGITALOCEAN_TOKEN`. These backend endpoints are not exposed as customer-facing hosting while the hosting page remains informational.
 
 ### Optional monitoring
 
