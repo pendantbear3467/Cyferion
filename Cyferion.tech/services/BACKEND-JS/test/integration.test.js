@@ -33,10 +33,10 @@ test('PostgreSQL application and migration integration', { skip: !process.env.TE
     await pool.query('insert into users (id, email, password_hash) values ($1, $2, $3)',
       ['legacy-user', 'legacy@example.test', await bcrypt.hash('Legacy-password123', 4)]);
     await Promise.all([applyMigrations(pool), applyMigrations(pool), applyMigrations(pool)]);
-    assert.equal((await pool.query('select count(*)::int as count from schema_migrations')).rows[0].count, 2);
+    assert.equal((await pool.query('select count(*)::int as count from schema_migrations')).rows[0].count, 3);
     assert.equal((await pool.query('select id from users where email = $1', ['legacy@example.test'])).rows[0].id, 'legacy-user');
     await applyMigrations(pool);
-    assert.equal((await pool.query('select count(*)::int as count from schema_migrations')).rows[0].count, 2);
+    assert.equal((await pool.query('select count(*)::int as count from schema_migrations')).rows[0].count, 3);
   });
 
   const config = readConfig({ JWT_SECRET: 'test-only-integration-secret-long-enough', FRONTEND_ORIGINS: 'http://localhost:3000' });

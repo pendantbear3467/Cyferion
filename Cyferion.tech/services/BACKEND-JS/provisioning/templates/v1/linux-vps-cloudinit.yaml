@@ -1,0 +1,12 @@
+#cloud-config
+hostname: {{HOSTNAME}}
+manage_etc_hosts: true
+
+package_update: true
+package_upgrade: true
+
+runcmd:
+  - [ bash, -lc, "echo 'CYFERION_USER_ID={{USER_ID}}' > /etc/cyferion.env" ]
+  - [ bash, -lc, "echo 'CYFERION_ORDER_ID={{ORDER_ID}}' >> /etc/cyferion.env" ]
+  - [ bash, -lc, "echo 'CYFERION_PLAN_ID={{PLAN_ID}}' >> /etc/cyferion.env" ]
+  - [ bash, -lc, "touch /root/CYFERION_READY" ]

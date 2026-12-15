@@ -7,9 +7,17 @@
 .chat-panel {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: clamp(16px, 3vw, 24px);
   background: var(--glass2);
   box-shadow: var(--shadow);
+}
+
+.chat-panel > label {
+  display: block;
+}
+
+.chat-panel > [role="alert"] {
+  margin: 0 0 16px;
 }
 
 .chat-videos {
@@ -31,6 +39,7 @@
 }
 
 #chatLog {
+  box-sizing: border-box;
   width: 100%;
   min-height: 240px;
   resize: vertical;
@@ -38,18 +47,26 @@
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 10px;
+  padding: 12px;
   margin: 10px 0 0;
 }
 
 .chat-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin-top: 16px;
+}
+
+.chat-row label {
+  grid-column: 1 / -1;
 }
 
 #chatInput {
-  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   padding: 10px;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -60,5 +77,15 @@
 @media (max-width: 900px) {
   .chat-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .chat-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat-row label {
+    grid-column: auto;
   }
 }
