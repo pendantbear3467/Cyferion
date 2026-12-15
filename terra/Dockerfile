@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home terra && mkdir /data && chown terra:terra /data
-COPY app.py dashboard.html ./
+COPY app.py devices.py dashboard.html ./
 USER terra
 ENV TERRA_DB=/data/terra.db PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 8765

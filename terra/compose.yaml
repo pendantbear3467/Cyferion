@@ -6,6 +6,8 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       - TERRA_TOKEN=${TERRA_TOKEN:?Set TERRA_TOKEN}
+      - TERRA_DEVICE_KEYS
+      - TERRA_DEVICE_TIMEOUT
       - TERRA_SERVICES
       - TERRA_MODEL
       - TERRA_OLLAMA_URL

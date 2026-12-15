@@ -1,4 +1,4 @@
-# Terra v0.1 — personal operations assistant
+# Terra v0.2 — personal operations assistant
 
 Independent, local-first service for monitoring assigned programs, tracking tasks, and communicating via a phone-friendly web app and optional Discord bot. This is new source, not a recovery of the old PyCharm project. Cyferion website integration remains disabled.
 
@@ -30,7 +30,7 @@ Set TERRA_OLLAMA_URL (e.g. http://127.0.0.1:11434) and TERRA_MODEL (an installed
 
 ## Optional Discord bot
 
-Install `python -m pip install -r requirements-bot.txt`. Create a Discord application/bot, enable Message Content intent, and invite it only to a private server. Set DISCORD_TOKEN, TERRA_DISCORD_USER_ID (your numeric Discord ID), TERRA_TOKEN, and optionally TERRA_API_URL (default loopback API). Run `python bot.py` in a separate process. Commands are accepted only in direct messages from the specified user: !status, !tasks, !task description, !done id, !ask message. The bot sends service change notifications to that user while running; it does not replay old notifications after restart. Do not share credentials or grant administrator permissions.
+Install `python -m pip install -r requirements-bot.txt`. Create a Discord application/bot, enable Message Content intent, and invite it only to a private server. Set DISCORD_TOKEN, TERRA_DISCORD_USER_ID (your numeric Discord ID), TERRA_TOKEN, and optionally TERRA_API_URL (default loopback API). Run `python bot.py` in a separate process. Commands are accepted only in direct messages from the specified user: !status, !devices, !tasks, !task description, !done id, !ask message. The bot sends service change notifications to that user while running; it does not replay old notifications after restart. Do not share credentials or grant administrator permissions.
 
 ## Docker / NAS
 
@@ -44,9 +44,13 @@ python -m unittest discover -s tests -v
 ```
 Dependency ranges are not a fully locked production build. Review and lock transitive dependencies before rollout.
 
+## Remote devices (v0.2)
+
+See [infrastructure setup](docs/infrastructure.md) for Windows/Linux agents, NAS, private HTTPS access, per-device key enrollment and revocation, and Discord online/offline notifications. Agent credentials cannot read tasks or invoke AI. Telemetry is read-only, not remote control.
+
 ## Next milestones
 
-1. Private VPN/TLS, phone push delivery, separate desktop agent with signed enrollment, host-specific telemetry.
+1. Validate the v0.2 deployment on real hardware; private VPN/TLS setup, native phone push and unattended agent startup are follow-up configuration.
 2. GitHub read-only review, scoped GitHub App credentials and Codex integration. No credentials in the browser or model.
 3. Approved task execution via explicit allowlisted actions with timeouts, logs, quotas and cancellation.
 4. Self-improvement only through isolated branches, tests and draft PRs. Owner approval before merge/deployment; no autonomous permission escalation or deletion.

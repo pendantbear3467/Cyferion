@@ -3,3 +3,5 @@
 !dashboard.html
 !requirements.txt
 !Dockerfile
+
+!devices.py

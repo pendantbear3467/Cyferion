@@ -26,7 +26,7 @@ textarea{width:100%;resize:vertical}li{margin:8px 0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<header><div><h1>TERRA</h1><small>Personal operations assistant · v0.1</small></div><button id="logout" hidden>Disconnect</button></header>
+<header><div><h1>TERRA</h1><small>Personal operations assistant · v0.2</small></div><button id="logout" hidden>Disconnect</button></header>
 <section id="login"><h2>Connect to Terra</h2><form id="loginForm"><input id="token" type="password" autocomplete="off" placeholder="Operator API token" aria-label="Operator API token" required><button>Connect</button></form><p class="muted">Use only on a trusted private connection. No token is stored in your browser.</p></section>
 <p id="notice" role="status" aria-live="polite"></p>
 <main id="main" hidden>
@@ -36,6 +36,7 @@ textarea{width:100%;resize:vertical}li{margin:8px 0;overflow-wrap:anywhere}
 <div class="metric">Disk<strong id="disk">—</strong></div></div>
 <p class="muted">Metrics are from Terra's runtime environment.</p></section>
 <section><h2>Monitored services</h2><ul id="services"></ul><h3>Recent status changes</h3><ul id="events"></ul></section>
+<section><h2>Connected devices</h2><p class="muted">Signed, read-only agent telemetry. Offline means no recent heartbeat, not necessarily a powered-off machine.</p><ul id="devices"></ul></section>
 <section><h2>Assigned tasks</h2><form id="taskForm"><input id="task" maxlength="500" placeholder="What should Terra track?" aria-label="Task description" required><button>Add task</button></form><div id="tasks"></div></section>
 <section><h2>Ask Terra</h2><p id="aiState" class="muted"></p><form id="chatForm"><textarea id="message" maxlength="4000" rows="3" placeholder="Ask the configured local model" aria-label="Message" required></textarea><button id="send">Send</button></form><p id="reply" aria-live="polite"></p></section>
 </main>
@@ -44,7 +45,7 @@ textarea{width:100%;resize:vertical}li{margin:8px 0;overflow-wrap:anywhere}
 const $ = id => document.getElementById(id);
 let token = "", generation = 0, refreshing = false;
 function notice(message){ $("notice").textContent = message; }
-function disconnect(){ generation++; token=""; $("token").value=""; $("main").hidden=true; $("login").hidden=false; $("logout").hidden=true; $("reply").textContent=""; $("message").value=""; $("task").value=""; for(const id of ["tasks","services","events"]) $(id).replaceChildren(); for(const id of ["cpu","ram","disk"]) $(id).textContent="—"; }
+function disconnect(){ generation++; token=""; $("token").value=""; $("main").hidden=true; $("login").hidden=false; $("logout").hidden=true; $("reply").textContent=""; $("message").value=""; $("task").value=""; for(const id of ["tasks","services","events","devices"]) $(id).replaceChildren(); for(const id of ["cpu","ram","disk"]) $(id).textContent="—"; }
 async function api(path, method="GET", data){
  const current = generation;
  const response = await fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data===undefined?undefined:JSON.stringify(data),cache:"no-store"});
@@ -71,7 +72,7 @@ async function refresh(){
  if(!token||refreshing)return;
  refreshing=true;const current=generation;
  try{
-  const [status,tasks,latest]=await Promise.all([api("/api/status"),api("/api/tasks"),api("/api/events/latest")]);
+  const [status,tasks,latest,devices]=await Promise.all([api("/api/status"),api("/api/tasks"),api("/api/events/latest"),api("/api/devices")]);
   const recent=await api("/api/events?after="+Math.max(0,latest.id-10));
   if(current!==generation)return;
   const s=status.sample;
@@ -80,6 +81,7 @@ async function refresh(){
   const services=s?Object.entries(s.services).map(([n,v])=>n+" — "+v.status+(v.http?" (HTTP "+v.http+")":"")):[];
   list("services",services.length?services:["No service samples yet."]);
   list("events",recent.length?recent.reverse().map(e=>new Date(e.ts*1000).toLocaleString()+" · "+e.service+" → "+e.status):["No changes recorded."]);
+  list("devices",devices.length?devices.map(d=>d.id+" — "+d.status+(d.sample?" · "+d.sample.platform+" · CPU "+d.sample.cpu_percent+"% · RAM "+d.sample.ram_percent+"% · Disk "+d.sample.disk_percent+"% · Last seen "+new Date(d.last_seen*1000).toLocaleString()+" · "+Object.entries(d.sample.processes).map(([k,v])=>k+": "+v).join(", "):"")):["No devices enrolled."]);
   if(!document.activeElement?.matches("#tasks select"))renderTasks(tasks);
   $("aiState").textContent=status.ai_configured?"Local model configured; no action tools.":"Local model not configured.";
   $("send").disabled=!status.ai_configured||sending;

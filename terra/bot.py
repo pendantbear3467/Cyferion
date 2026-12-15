@@ -40,7 +40,7 @@ async def alerts():
             else:
                 for event in await api("/api/events?after=" + str(cursor)):
                     user = await client.fetch_user(OWNER)
-                    await send(user, "Terra service change: " + event["service"] + " → " + event["status"])
+                    await send(user, "Terra status change: " + event["service"] + " → " + event["status"])
                     cursor = event["id"]
         except (httpx.HTTPError, discord.DiscordException, KeyError, ValueError):
             LOG.warning("Notification poll failed; retrying")
@@ -72,6 +72,9 @@ async def on_message(message):
                 values = ["CPU: " + str(s["cpu_percent"]) + "%", "RAM: " + str(s["ram_percent"]) + "%", "Disk: " + str(s["disk_percent"]) + "%"]
                 values += [name + ": " + item["status"] for name, item in s["services"].items()]
                 await send(message.channel, "\n".join(values))
+        elif command == "!devices":
+            items = await api("/api/devices")
+            await send(message.channel, "\n".join(d["id"] + ": " + d["status"] + (" | CPU " + str(d["sample"]["cpu_percent"]) + "% | RAM " + str(d["sample"]["ram_percent"]) + "%" if d["sample"] else "") for d in items) or "No devices enrolled.")
         elif command == "!tasks":
             items = await api("/api/tasks")
             await send(message.channel, "\n".join("#"+str(t["id"])+" ["+t["status"]+"] "+t["title"] for t in items) or "No tasks.")
@@ -84,7 +87,7 @@ async def on_message(message):
         elif command == "!ask" and argument.strip():
             await send(message.channel, (await api("/api/chat", "POST", {"message": argument}))["reply"])
         else:
-            await send(message.channel, "Commands: !status, !tasks, !task description, !done id, !ask message")
+            await send(message.channel, "Commands: !status, !devices, !tasks, !task description, !done id, !ask message")
     except (httpx.HTTPError, KeyError, ValueError):
         await send(message.channel, "Terra request failed. Check API connectivity, command input or model configuration.")
 

@@ -18,6 +18,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from devices import install_device_routes, configure_devices, init_devices, sweep_devices
+
 LOG = logging.getLogger("terra")
 ROOT = Path(__file__).resolve().parent
 STATES = ("pending", "in_progress", "done")
@@ -117,6 +119,15 @@ async def monitor(app):
         await asyncio.sleep(app.state.interval)
 
 
+async def device_watch(app):
+    while True:
+        try:
+            await asyncio.to_thread(sweep_devices, app, db)
+        except Exception:
+            LOG.error("Device sweep failed; retrying")
+        await asyncio.sleep(15)
+
+
 @asynccontextmanager
 async def lifespan(app):
     token = os.getenv("TERRA_TOKEN", "")
@@ -132,16 +143,22 @@ async def lifespan(app):
     app.state.model = os.getenv("TERRA_MODEL", "")
     app.state.chat_lock = asyncio.Lock()
     init_db(app)
+    configure_devices(app)
+    init_devices(app, db)
     task = asyncio.create_task(monitor(app))
+    device_task = asyncio.create_task(device_watch(app))
     try:
         yield
     finally:
         task.cancel()
+        device_task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+        with suppress(asyncio.CancelledError):
+            await device_task
 
 
-app = FastAPI(title="Terra", version="0.1.0", lifespan=lifespan,
+app = FastAPI(title="Terra", version="0.2.0", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -273,3 +290,6 @@ async def chat(payload: ChatInput):
             return {"reply": await asyncio.to_thread(ask_model, payload.message)}
         except (OSError, ValueError, KeyError, TypeError):
             raise HTTPException(502, "Local model request failed") from None
+
+
+install_device_routes(app, db, authorize)
