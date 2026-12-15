@@ -43,6 +43,10 @@ class TerraTests(unittest.TestCase):
         self.assertEqual(self.client.patch(path, headers=self.auth, json={"status":"in_progress"}).json()["status"], "in_progress")
         self.assertEqual(self.client.patch(path, headers=self.auth, json={"status":"done"}).json()["status"], "done")
         self.assertEqual(self.client.get("/api/tasks", headers=self.auth).json()[0]["status"], "done")
+        self.assertEqual(self.client.patch(path, headers=self.auth, json={"status":"in_progress"}).status_code, 409)
+        history = self.client.get(path + "/events", headers=self.auth)
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual([event["to_status"] for event in history.json()], ["pending", "in_progress", "done"])
         self.assertEqual(self.client.patch(path, headers=self.auth, json={"status":"bad"}).status_code, 422)
         self.assertEqual(self.client.patch("/api/tasks/999", headers=self.auth, json={"status":"done"}).status_code, 404)
 
