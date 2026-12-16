@@ -1,4 +1,4 @@
-# Terra v0.3.1 — personal operations assistant
+# Terra v0.3.3-rc.1 — personal operations assistant
 
 Independent, local-first service for monitoring assigned programs, tracking tasks, and communicating via a phone-friendly web app and optional Discord bot. This is new source, not a recovery of the old PyCharm project. Cyferion website integration remains disabled.
 
@@ -32,7 +32,7 @@ Set TERRA_OLLAMA_URL (e.g. http://127.0.0.1:11434) and TERRA_MODEL (an installed
 
 ## Optional Discord bot
 
-Install `python -m pip install -r requirements-bot.txt`. Create a Discord application/bot, enable Message Content intent, and invite it only to a private server. Set DISCORD_TOKEN, TERRA_DISCORD_USER_ID (your numeric Discord ID), TERRA_TOKEN, and optionally TERRA_API_URL (default loopback API). Run `python bot.py` in a separate process. Commands are accepted only in direct messages from the specified user: !status, !devices, !tasks, !task description, !done id, !ask message. The bot sends service change notifications to that user while running; it does not replay old notifications after restart. Do not share credentials or grant administrator permissions.
+Install `python -m pip install -r requirements-bot.txt`. Create a Discord application/bot, enable Message Content intent, and invite it only to a private server. Set DISCORD_TOKEN, TERRA_DISCORD_USER_ID (your numeric Discord ID), TERRA_TOKEN, and optionally TERRA_API_URL (default loopback API). Run `python bot.py` in a separate process. Commands are accepted only in direct messages from the specified user: !help, !status, !devices, !tasks, !task description, !done id, !repos, !analyze repository-id (a full id or an unambiguous prefix of at least 8 hex characters; it queues an analysis through the normal API), !ask message. The bot sends service change notifications to that user while running; it does not replay old notifications after restart. Do not share credentials or grant administrator permissions.
 
 ## Docker / NAS
 
@@ -41,9 +41,10 @@ Create a local .env with TERRA_TOKEN and optional TERRA_SERVICES, TERRA_MODEL an
 ## Verification
 
 ```sh
-python -m pip install -r requirements-test.txt
+python -m pip install -r requirements-test.txt -r requirements-bot.txt
 python -m unittest discover -s tests -v
 ```
+The Discord bot tests are skipped when `discord.py` (requirements-bot.txt) is not installed. On Windows without the symbolic-link privilege, the file-symlink test is skipped (directory escapes are tested with a junction); it runs on Linux. The root suite (`npm test`) covers the secret-scanning hooks.
 Dependency ranges are not a fully locked production build. Review and lock transitive dependencies before rollout.
 
 ## Remote devices (v0.2)
@@ -65,6 +66,7 @@ Set `TERRA_REPOSITORY_ROOTS` to a JSON list of absolute approved workspace roots
 
 The owner-authenticated API supports:
 
+- `GET /api/info` (version, task states/transitions, approved-root counts; the dashboard reads its version from here)
 - `POST /api/repositories`
 - `GET /api/repositories`
 - `POST /api/repositories/{id}/analyses`

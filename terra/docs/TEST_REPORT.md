@@ -58,3 +58,38 @@ Each fixture produced one configuration and one testing heuristic finding. These
 - Performance results are single-run measurements, not statistically sampled benchmarks.
 - No automated lint, CodeQL, dependency audit, or secret-scanning executable was available.
 - The test suite validates cooperative cancellation between operations; one in-flight GitHub HTTP call can last up to its configured 10-second timeout.
+
+# Unified integration validation (v0.3.3-rc.1, branch `terra/unified-integration`)
+
+The sections above describe the v0.3.1 baseline and are kept for history. Their "Windows not executable" and "no scanner available" gaps are superseded by the table below. The 33-test backend suite was expanded, not replaced.
+
+| Environment | Command | Result |
+|---|---|---|
+| Windows 11, CPython 3.13.17 (venv) | `python -W error::ResourceWarning -m unittest discover -s tests` in `terra/` | 51 tests, 0 failures, 1 skipped (file symlink privilege, WinError 1314) |
+| Linux (Docker `python:3.12-slim`, Python 3.12.16, matches CI/Dockerfile) | same, plus `compileall` and `pip check` | 51 tests, 0 failures, 0 skipped; compile OK; no broken requirements |
+| Windows, Node 22 | `node --test tests/*.test.mjs` | 6/6 (baseline `origin/main`: 2/6) |
+| Linux (WSL Ubuntu), Node 22.15 | same | 6/6 |
+| Browser (integrated Chromium, loopback server, throwaway data) | scripted dashboard session | Login, registration, analysis, report, findings, nonadjacent compare (resolved finding shown), cancel/task controls, no console errors; no horizontal overflow at 1280/768/390 px in all 8 workspaces; injected `<img onerror>`/`<script>` task title rendered as inert text |
+| ESLint | `npm run lint` | exit 0 |
+| gitleaks 8.30.0 | `git` (all history and `a093fc6..HEAD`) and `dir terra` with `--redact` | no leaks |
+| `scripts/check-secrets.py` | `--tracked` and `--range a093fc6..HEAD` | pass |
+| pip-audit | all four `terra/requirements*.txt` | no known vulnerabilities |
+| npm audit | repository root | 0 vulnerabilities |
+| Docker | `docker build terra`, import `app` in the image | builds; reports `0.3.3-rc.1` |
+
+## Defect reproduction (baseline `a093fc6` on Windows: 33 tests, 3 failures, 5 errors — matches the audit)
+
+| Defect | Reproduction | Regression test |
+|---|---|---|
+| File snapshot identity mismatch disabled caching on Windows | `DirEntry.stat()` returned `st_dev=0, st_ino=0` vs real `Path.stat()` values; 3 cache tests failed | `test_file_signatures_match_later_path_stat` (fails on old code) plus the three existing cache tests |
+| Nonadjacent comparison omitted resolved findings | compare used the newer report's adjacent lifecycle | `test_nonadjacent_comparison_reports_resolved_findings` (fails on old code); also verified live through the dashboard |
+| SQLite cleanup `PermissionError` on Windows | tests used `with sqlite3.connect()` which does not close | tests use `contextlib.closing`; suite runs with `-W error::ResourceWarning` |
+| Windows symlink tests errored (WinError 1314) | no privilege | junction fallback for directories; documented skip for the file symlink |
+| Root secret-check tests (4 failed on Windows) | newline filename, `sh`, `git add` of ignored path | `repair/audit-test-portability` cherry-picked |
+| Revoked GitHub approval still analyzable; analysis status/report/compare ignored capabilities | code review of `a093fc6` | `test_revoked_github_approval_blocks_analysis`, `test_report_endpoints_enforce_repository_capabilities` (both fail on old code) |
+
+## Not executed / unavailable
+
+- `docker compose` (plugin absent), CodeQL, a live Discord bot, live GitHub, Ollama, a NAS, and a Windows reparse-point race against an untrusted writer.
+- Performance figures above this section were measured on the baseline and were not re-measured.
+- The v0.3.2 backend-hardening tests (its reported 38) could not be run: that workspace is not available.

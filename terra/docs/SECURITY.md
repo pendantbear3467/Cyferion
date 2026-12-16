@@ -9,3 +9,7 @@
 - Repository content is untrusted. Prompt-injection findings are informational and do not affect authorization. No content is sent to the model or executed.
 - SQLite migration of the task table is transactional and preserves legacy task IDs and states.
 - No remote command execution, autonomous authority change, PR mutation, merge, or deployment is implemented.
+- Every operator route requires the bearer token (a route-enumeration test enforces this); only device heartbeats use per-device HMAC signatures. Analysis status, analysis report and comparison endpoints enforce the same repository capabilities as the other repository endpoints, and `compare` is scoped to the repository in the URL.
+- Approval is re-checked when an analysis runs: local paths must still resolve beneath an approved root and GitHub repositories must still be on `TERRA_GITHUB_REPOSITORIES`, so removing an approval stops queued and retried analyses.
+- The dashboard builds all DOM with text nodes (no HTML string APIs; a test forbids them), keeps the token in memory only, loads no external resources and exposes no Git branch/remote/checkout operations. Its inline script still depends on the CSP `script-src 'unsafe-inline'`; moving it to a same-origin file would allow a stricter CSP.
+- The Discord bot accepts commands only from the configured owner in direct messages and resolves repository identifiers against the API before use; identifiers never reach a URL unvalidated.
